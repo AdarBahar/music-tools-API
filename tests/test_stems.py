@@ -115,3 +115,48 @@ def test_long_hebrew_or_cjk_names_fit_the_255_byte_limit(client, auth, out_dir):
     assert names
     assert all(len(n.encode("utf-8")) <= 255 for n in names)
     assert len(_safe_base_name("ש" * 300).encode("utf-8")) <= 200
+
+
+def _jobs(out_dir):
+    return {p for p in out_dir.iterdir() if p.is_dir()}
+
+
+def test_one_failed_conversion_fails_the_job_and_removes_its_files(client, auth, out_dir, monkeypatch):
+    async def convert(self, source, target, fmt):
+        if "bass" in source:
+            return False
+        Path(target).write_bytes(b"x")
+        return True
+
+    monkeypatch.setattr(stem_service.StemSeparationService, "_convert_audio_format_async", convert)
+    before = _jobs(out_dir)
+    r = _post(client, auth, "a.wav", output_format="mp3")
+    assert r.status_code == 500
+    assert r.json()["success"] is False
+    assert _jobs(out_dir) == before
+
+
+def test_missing_stem_fails_the_job(client, auth, out_dir, monkeypatch):
+    real = FakeDemucs.communicate
+
+    def without_bass(self, timeout=None):
+        result = real(self, timeout)
+        next(Path(self.cmd[self.cmd.index("-o") + 1]).rglob("bass.wav")).unlink()
+        return result
+
+    monkeypatch.setattr(FakeDemucs, "communicate", without_bass)
+    before = _jobs(out_dir)
+    assert _post(client, auth, "a.wav", stems="vocals,bass").status_code == 500
+    assert _jobs(out_dir) == before
+
+
+def test_storage_error_hides_the_path(client, auth, out_dir, monkeypatch):
+    async def full(src, dst, chunk_size=None):
+        raise OSError(28, "No space left on device", str(dst))
+
+    monkeypatch.setattr(stem_service.efficient_processor, "copy_file_chunked", full)
+    before = _jobs(out_dir)
+    r = _post(client, auth, "a.wav")
+    assert r.status_code == 500
+    assert str(out_dir) not in r.text
+    assert _jobs(out_dir) == before

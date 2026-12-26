@@ -33,6 +33,11 @@ class InsufficientStorageError(Exception):
     pass
 
 
+class StemProcessingError(Exception):
+    """Raised when a requested stem is missing or its conversion fails"""
+    pass
+
+
 def _safe_base_name(original_filename: Optional[str], max_bytes: int = 200) -> str:
     """Return a safe base name (no directory, no extension) for output files.
 
@@ -395,6 +400,11 @@ class StemSeparationService:
                 'success': False,
                 'error': "Processing timed out (maximum 30 minutes)"
             }
+        except StemProcessingError:
+            return {
+                'success': False,
+                'error': "Stem separation failed. The server log has the details."
+            }
         except (SecurityError, InsufficientStorageError, OperationLimitError):
             # Re-raise so the API layer can return the right status code
             raise
@@ -459,43 +469,47 @@ class StemSeparationService:
             stems_to_process = requested_stems if requested_stems else list(available_stems.keys())
             
             for stem_name in stems_to_process:
-                if stem_name in available_stems:
-                    input_file = available_stems[stem_name]
+                if stem_name not in available_stems:
+                    raise StemProcessingError(f"Demucs did not create the stem {stem_name}")
+                input_file = available_stems[stem_name]
 
-                    # Generate output filename from a sanitized original name.
-                    base_name = _safe_base_name(original_filename)
-                    if base_name:
-                        output_filename = f"{base_name} - {stem_name}.{output_format}"
-                    else:
-                        output_filename = f"{stem_name}.{output_format}"
+                # Generate output filename from a sanitized original name.
+                base_name = _safe_base_name(original_filename)
+                if base_name:
+                    output_filename = f"{base_name} - {stem_name}.{output_format}"
+                else:
+                    output_filename = f"{stem_name}.{output_format}"
 
-                    output_file = job_output_dir / output_filename
+                output_file = job_output_dir / output_filename
 
-                    # The file must stay inside the job directory, for every format.
-                    if output_file.resolve().parent != job_output_dir.resolve():
-                        raise SecurityError("Output path is outside the job directory")
-                    self._validate_file_path(str(output_file), must_exist=False)
+                # The file must stay inside the job directory, for every format.
+                if output_file.resolve().parent != job_output_dir.resolve():
+                    raise SecurityError("Output path is outside the job directory")
+                self._validate_file_path(str(output_file), must_exist=False)
 
-                    if output_format == "wav":
-                        # Use memory-efficient copying for WAV files
-                        await efficient_processor.copy_file_chunked(
-                            Path(input_file), output_file
-                        )
-                    else:
-                        # Convert using ffmpeg
-                        success = await self._convert_audio_format_async(input_file, str(output_file), output_format)
-                        if not success:
-                            logger.warning(f"Failed to convert {stem_name} to {output_format}")
-                            continue
-                    
-                    stem_files[stem_name] = str(output_file)
-                    logger.info(f"Processed stem: {stem_name} -> {output_filename}")
+                if output_format == "wav":
+                    # Use memory-efficient copying for WAV files
+                    await efficient_processor.copy_file_chunked(
+                        Path(input_file), output_file
+                    )
+                else:
+                    # Convert using ffmpeg
+                    success = await self._convert_audio_format_async(input_file, str(output_file), output_format)
+                    if not success:
+                        raise StemProcessingError(f"Failed to convert {stem_name} to {output_format}")
+                
+                stem_files[stem_name] = str(output_file)
+                logger.info(f"Processed stem: {stem_name} -> {output_filename}")
             
             return stem_files
             
         except Exception as e:
+            # A partial result is not useful. Remove the files that are complete.
             logger.error(f"Error processing stems: {e}")
-            return {}
+            await asyncio.to_thread(shutil.rmtree, job_output_dir, ignore_errors=True)
+            if isinstance(e, (SecurityError, StemProcessingError)):
+                raise
+            raise StemProcessingError("Stem files were not stored") from e
     
     async def _convert_audio_format_async(self, input_file: str, output_file: str, format: str) -> bool:
         """
