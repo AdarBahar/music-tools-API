@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **BREAKING**: Docker Compose publishes the API (8001) and Redis (6380) on `127.0.0.1` only. Set `API_BIND_ADDRESS` in `.env` to publish the API on a different address.
+- **BREAKING**: Nginx no longer serves the output directory at `/downloads/`. That path did not check the API key. Use the `/api/v1/download/` routes.
+
 ### Fixed
 - YouTube files are stored as `<file_id> - <title>.<ext>`. The download link works again. The user still sees the clean title as the file name.
 - Rate limits now apply. All routes use one shared limiter (`app/core/rate_limit.py`).

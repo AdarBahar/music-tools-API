@@ -3,7 +3,9 @@ services:
     build: .
     container_name: music-tools-API
     ports:
-      - "8001:8000"  # External port 8001, internal port 8000
+      # External port 8001, internal port 8000. The default is local access only.
+      # Nginx does not use this port. Set API_BIND_ADDRESS in .env to change the address.
+      - "${API_BIND_ADDRESS:-127.0.0.1}:8001:8000"
     volumes:
       # Persistent storage for uploads and outputs
       - ./data/uploads:/app/uploads
@@ -50,7 +52,8 @@ services:
     image: redis:7-alpine
     container_name: music-tools-redis
     ports:
-      - "6380:6379"  # Use port 6380 externally to avoid conflicts
+      # Port 6380 avoids conflicts. Redis has no password, so keep it on localhost.
+      - "127.0.0.1:6380:6379"
     volumes:
       - redis_data:/data
     restart: unless-stopped
@@ -73,7 +76,6 @@ services:
       - "443:443"
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./data/outputs:/var/www/downloads:ro
       # SSL certificates (if using HTTPS)
       # - ./ssl:/etc/nginx/ssl:ro
     depends_on:
