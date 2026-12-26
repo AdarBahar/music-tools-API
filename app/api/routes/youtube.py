@@ -4,7 +4,7 @@ YouTube to MP3 API routes
 
 import logging
 import re
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 from fastapi import APIRouter, HTTPException, Depends, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
@@ -32,14 +32,21 @@ _SAFE_QUERY_PARAMS = {
     'v', 'list', 't', 'start', 'end', 'index',
     'feature', 'ab_channel', 'si', 'pp', 'app', 'lc',
 }
+_VIDEO_ID = re.compile(r'[A-Za-z0-9_-]+')
+# Paths that point to one video: /shorts/ID, /live/ID, /embed/ID and /v/ID.
+_VIDEO_PATH = re.compile(r'/(?:shorts|live|embed|v)/[A-Za-z0-9_-]+/?')
+# Fields of a yt-dlp format that the client gets. The raw format also has
+# signed media URLs, request headers and cookies.
+_AUDIO_FORMAT_FIELDS = ('format_id', 'ext', 'acodec', 'abr', 'asr', 'audio_channels', 'filesize')
 
 
 def validate_youtube_url(url: str) -> bool:
     """
-    Validate that a URL is a legitimate YouTube URL
+    Validate that a URL points to one YouTube video
 
-    Checks the scheme, the host name (not a substring), the path format
-    and the query parameter names.
+    Checks the scheme, the host name (not a substring), the video ID
+    and the query parameter names. Playlist, channel and search pages fail,
+    because yt-dlp would process every video in them.
     """
     try:
         parsed = urlparse(url)
@@ -50,9 +57,13 @@ def validate_youtube_url(url: str) -> bool:
 
         if 'youtu.be' in parsed.hostname:
             # youtu.be format: /VIDEO_ID
-            if not re.match(r'^/[\w\-]+$', parsed.path):
+            if not _VIDEO_ID.fullmatch(parsed.path[1:]):
                 return False
-        elif parsed.path not in ('', '/') and not re.match(r'^/[\w/\-]+$', parsed.path):
+        elif parsed.path == '/watch':
+            video_ids = parse_qs(parsed.query).get('v', [])
+            if len(video_ids) != 1 or not _VIDEO_ID.fullmatch(video_ids[0]):
+                return False
+        elif not _VIDEO_PATH.fullmatch(parsed.path):
             return False
 
         for param in parsed.query.split('&'):
@@ -120,9 +131,10 @@ async def youtube_to_mp3(
             )
         
         if not result['success']:
-            # 502: the upstream download failed. Keep the same body shape as a success.
+            # 502: the upstream download failed. 422: the video is over a limit.
+            # Keep the same body shape as a success.
             return JSONResponse(
-                status_code=502,
+                status_code=result.get('status_code', 502),
                 content=YouTubeToMP3Response(
                     success=False,
                     error=result.get('error', 'Unknown error occurred')
@@ -160,7 +172,8 @@ async def youtube_to_mp3(
     description="Extract metadata from a YouTube video without downloading. Requires authentication when enabled.",
     dependencies=[Depends(verify_api_key)]
 )
-async def get_youtube_info(url: str):
+@limit(settings.RATE_LIMIT_LIGHT_OPERATIONS)
+async def get_youtube_info(request: Request, url: str):
     """
     Get YouTube video information without downloading
     
@@ -201,7 +214,8 @@ async def get_youtube_info(url: str):
                 "description": info.get('description', '')[:500] if info.get('description') else None,
                 "formats_available": len(info.get('formats', [])),
                 "audio_formats": [
-                    f for f in info.get('formats', [])
+                    {field: f.get(field) for field in _AUDIO_FORMAT_FIELDS}
+                    for f in info.get('formats', [])
                     if f.get('acodec') != 'none' and f.get('vcodec') == 'none'
                 ][:5]  # Show first 5 audio formats
             }

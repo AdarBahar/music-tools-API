@@ -10,6 +10,8 @@ GOOD = [
     "https://www.youtube.com/watch?v=abc&ab_channel=X",
     "https://youtu.be/dQw4w9WgXcQ?si=abc",
     "https://www.youtube.com/shorts/abc123",
+    "https://www.youtube.com/live/abc123",
+    "https://www.youtube.com/watch?v=abc&list=PL123&index=2",
 ]
 BAD = [
     "https://evil.example/?x=youtube.com",
@@ -18,6 +20,16 @@ BAD = [
     "https://www.youtube.com/watch?v=1&redirect=http://x",
     "https://youtube.com@evil.example/watch?v=1",
     "javascript:alert(1)",
+    # Pages with more than one video
+    "https://www.youtube.com/playlist?list=PL123",
+    "https://www.youtube.com/channel/UC123/videos",
+    "https://www.youtube.com/@name",
+    "https://www.youtube.com/c/name",
+    "https://www.youtube.com/watch?list=PL123",
+    "https://www.youtube.com/watch?v=",
+    "https://www.youtube.com/",
+    "https://www.youtube.com/results",
+    "https://youtu.be/",
 ]
 
 
