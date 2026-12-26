@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Optional
 from fastapi import APIRouter, HTTPException, Response, Depends, Request
 from fastapi.responses import FileResponse, JSONResponse
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.core.rate_limit import limit
@@ -280,11 +281,11 @@ async def get_storage_stats(request: Request) -> StatsResponse:
     Returns information about file storage, cleanup status, and directory statistics.
     """
     try:
-        # Get directory statistics
+        # Get directory statistics. The directory walk blocks, so use a worker thread.
         directories = {
-            "uploads": get_directory_stats(settings.UPLOAD_DIR),
-            "outputs": get_directory_stats(settings.OUTPUT_DIR),
-            "temp": get_directory_stats(settings.TEMP_DIR)
+            "uploads": await run_in_threadpool(get_directory_stats, settings.UPLOAD_DIR),
+            "outputs": await run_in_threadpool(get_directory_stats, settings.OUTPUT_DIR),
+            "temp": await run_in_threadpool(get_directory_stats, settings.TEMP_DIR)
         }
 
         # Calculate totals
@@ -326,7 +327,8 @@ async def manual_cleanup():
     Removes files older than the configured retention period.
     """
     try:
-        results = cleanup_all_directories()
+        # The directory walk blocks. Run it in a worker thread.
+        results = await run_in_threadpool(cleanup_all_directories)
         total_removed = sum(r.get("removed_files", 0) for r in results.values())
 
         return {

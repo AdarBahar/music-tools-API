@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- `POST /api/v1/cleanup` and `GET /api/v1/stats` no longer stop other requests while they read the disk.
+- The `api_active_operations` metric is correct when two or more operations run. `api_errors_total` also counts downloads and separations that fail.
+- Memory use no longer grows with each upload.
 - YouTube files are stored as `<file_id> - <title>.<ext>`. The download link works again. The user still sees the clean title as the file name.
 - Rate limits now apply. All routes use one shared limiter (`app/core/rate_limit.py`).
 - Blocking downloads and Demucs runs no longer stop the event loop.

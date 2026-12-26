@@ -106,7 +106,7 @@ async def youtube_to_mp3(
         youtube_service = YouTubeService()
 
         # Download the audio with metrics tracking
-        with MetricsContext("youtube_download"):
+        with MetricsContext("youtube_download") as metrics:
             # download_audio is blocking (yt-dlp, ffmpeg). Run it in a worker thread
             # so the event loop keeps serving other requests.
             result = await run_in_threadpool(
@@ -116,6 +116,8 @@ async def youtube_to_mp3(
                 audio_format=youtube_request.audio_format,
                 extract_metadata=youtube_request.extract_metadata
             )
+            if not result['success']:
+                metrics.record_failure()
         
         if not result['success']:
             # 502: the upstream download failed. Keep the same body shape as a success.

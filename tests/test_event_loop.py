@@ -4,8 +4,10 @@ import asyncio
 import time
 
 import httpx
+import pytest
 
 import main
+from app.api.routes import downloads
 from app.services import youtube_service
 
 
@@ -37,3 +39,24 @@ def test_slow_download_does_not_block_loop(monkeypatch, auth):
             return max(gaps)
 
     assert asyncio.run(run()) < 0.5
+
+
+@pytest.mark.parametrize("method,path,name", [
+    ("POST", "/api/v1/cleanup", "cleanup_all_directories"),
+    ("GET", "/api/v1/stats", "get_directory_stats"),
+])
+def test_directory_walk_runs_outside_the_event_loop(client, auth, monkeypatch, method, path, name):
+    real = getattr(downloads, name)
+    in_loop = []
+
+    def probe(*args):
+        try:
+            asyncio.get_running_loop()
+            in_loop.append(True)
+        except RuntimeError:
+            in_loop.append(False)
+        return real(*args)
+
+    monkeypatch.setattr(downloads, name, probe)
+    assert client.request(method, path, headers=auth).status_code == 200
+    assert in_loop and not any(in_loop)
