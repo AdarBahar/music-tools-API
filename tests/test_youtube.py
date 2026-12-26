@@ -1,6 +1,6 @@
 import pytest
 
-from app.api.routes.youtube import validate_youtube_url
+from app.api.routes.youtube import canonical_video_url, validate_youtube_url
 from app.services import youtube_service
 
 GOOD = [
@@ -30,6 +30,8 @@ BAD = [
     "https://www.youtube.com/",
     "https://www.youtube.com/results",
     "https://youtu.be/",
+    "https://www.youtube.com/embed/videoseries?list=PL123",
+    "https://www.youtube.com/watch?v=a&v=b",
 ]
 
 
@@ -78,3 +80,22 @@ def test_long_cjk_title_fits_the_255_byte_file_name_limit():
     assert len(name.encode("utf-8")) <= 255
     assert name.endswith(".mp3")
     name.encode("utf-8").decode("utf-8")  # no cut character
+
+
+@pytest.mark.parametrize("path", [
+    "watch?v=abc&list=PL123", "embed/abc?list=PL123", "shorts/abc?list=PL123", "live/abc", "v/abc/",
+])
+def test_yt_dlp_gets_a_url_without_client_parameters(client, auth, monkeypatch, path):
+    url = f"https://m.youtube.com/{path}"
+    assert canonical_video_url(url) == "https://www.youtube.com/watch?v=abc"
+    seen = []
+    monkeypatch.setattr(youtube_service.YouTubeService, "download_audio",
+                        lambda self, **k: seen.append(k["url"]) or {"success": False, "error": "x"})
+    client.post("/api/v1/youtube-to-mp3", json={"url": url}, headers=auth)
+    assert seen == ["https://www.youtube.com/watch?v=abc"]
+
+
+def test_playlist_result_is_refused():
+    for info in ({"_type": "playlist"}, {"entries": []}):
+        with pytest.raises(youtube_service.DownloadLimitError):
+            youtube_service.check_video_limits(info)

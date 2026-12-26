@@ -4,6 +4,7 @@ YouTube to MP3 API routes
 
 import logging
 import re
+from typing import Optional
 from urllib.parse import parse_qs, urlparse
 from fastapi import APIRouter, HTTPException, Depends, Request
 from fastapi.responses import JSONResponse
@@ -34,45 +35,55 @@ _SAFE_QUERY_PARAMS = {
 }
 _VIDEO_ID = re.compile(r'[A-Za-z0-9_-]+')
 # Paths that point to one video: /shorts/ID, /live/ID, /embed/ID and /v/ID.
-_VIDEO_PATH = re.compile(r'/(?:shorts|live|embed|v)/[A-Za-z0-9_-]+/?')
+_VIDEO_PATH = re.compile(r'/(?:shorts|live|embed|v)/([A-Za-z0-9_-]+)/?')
 # Fields of a yt-dlp format that the client gets. The raw format also has
 # signed media URLs, request headers and cookies.
 _AUDIO_FORMAT_FIELDS = ('format_id', 'ext', 'acodec', 'abr', 'asr', 'audio_channels', 'filesize')
 
 
-def validate_youtube_url(url: str) -> bool:
+def canonical_video_url(url: str) -> Optional[str]:
     """
-    Validate that a URL points to one YouTube video
+    Return https://www.youtube.com/watch?v=<id> for a link to one YouTube video
 
-    Checks the scheme, the host name (not a substring), the video ID
-    and the query parameter names. Playlist, channel and search pages fail,
-    because yt-dlp would process every video in them.
+    Checks the scheme, the host name (not a substring), the video ID and the
+    query parameter names. Returns None for all other links. Playlist, channel
+    and search pages fail, because yt-dlp would process every video in them.
+
+    Give only the returned URL to yt-dlp. yt-dlp can read the client URL in a
+    different way, for example /embed/videoseries?list=ID is a playlist.
     """
     try:
         parsed = urlparse(url)
         if parsed.scheme not in ('http', 'https'):
-            return False
+            return None
         if parsed.hostname not in _YOUTUBE_HOSTS:
-            return False
-
-        if 'youtu.be' in parsed.hostname:
-            # youtu.be format: /VIDEO_ID
-            if not _VIDEO_ID.fullmatch(parsed.path[1:]):
-                return False
-        elif parsed.path == '/watch':
-            video_ids = parse_qs(parsed.query).get('v', [])
-            if len(video_ids) != 1 or not _VIDEO_ID.fullmatch(video_ids[0]):
-                return False
-        elif not _VIDEO_PATH.fullmatch(parsed.path):
-            return False
+            return None
 
         for param in parsed.query.split('&'):
             if param and param.split('=')[0] not in _SAFE_QUERY_PARAMS:
-                return False
+                return None
 
-        return True
+        if 'youtu.be' in parsed.hostname:
+            # youtu.be format: /VIDEO_ID
+            video_id = parsed.path[1:]
+        elif parsed.path == '/watch':
+            video_ids = parse_qs(parsed.query).get('v', [])
+            video_id = video_ids[0] if len(video_ids) == 1 else ''
+        else:
+            match = _VIDEO_PATH.fullmatch(parsed.path)
+            video_id = match.group(1) if match else ''
+
+        # "videoseries" is the YouTube name for an embedded playlist, not a video ID.
+        if not _VIDEO_ID.fullmatch(video_id) or video_id == 'videoseries':
+            return None
+        return f"https://www.youtube.com/watch?v={video_id}"
     except Exception:
-        return False
+        return None
+
+
+def validate_youtube_url(url: str) -> bool:
+    """True when the URL points to one YouTube video."""
+    return canonical_video_url(url) is not None
 
 
 @router.post(
@@ -110,7 +121,8 @@ async def youtube_to_mp3(
     """
     try:
         # Validate YouTube URL format
-        if not validate_youtube_url(str(youtube_request.url)):
+        video_url = canonical_video_url(str(youtube_request.url))
+        if video_url is None:
             raise HTTPException(
                 status_code=400,
                 detail="Invalid YouTube URL"
@@ -124,7 +136,7 @@ async def youtube_to_mp3(
             # so the event loop keeps serving other requests.
             result = await run_in_threadpool(
                 youtube_service.download_audio,
-                url=str(youtube_request.url),
+                url=video_url,
                 audio_quality=youtube_request.audio_quality,
                 audio_format=youtube_request.audio_format,
                 extract_metadata=youtube_request.extract_metadata
@@ -183,7 +195,8 @@ async def get_youtube_info(request: Request, url: str):
     """
     try:
         # Validate YouTube URL format
-        if not validate_youtube_url(url):
+        video_url = canonical_video_url(url)
+        if video_url is None:
             raise HTTPException(
                 status_code=400,
                 detail="Invalid YouTube URL"
@@ -197,7 +210,7 @@ async def get_youtube_info(request: Request, url: str):
 
         def _extract():
             with yt_dlp.YoutubeDL(opts) as ydl:
-                return ydl.extract_info(url, download=False)
+                return ydl.extract_info(video_url, download=False)
 
         # yt-dlp blocks. Run it in a worker thread.
         info = await run_in_threadpool(_extract)

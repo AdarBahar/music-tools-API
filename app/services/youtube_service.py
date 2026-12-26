@@ -42,7 +42,9 @@ class DownloadLimitError(DownloadCancelled):
 
 
 def check_video_limits(info: Dict[str, Any]) -> None:
-    """Refuse live streams and long videos before the download."""
+    """Refuse playlists, live streams and long videos before the download."""
+    if info.get('_type', 'video') != 'video' or 'entries' in info:
+        raise DownloadLimitError("The URL must point to one video")
     if info.get('is_live') or info.get('live_status') in ('is_live', 'is_upcoming'):
         raise DownloadLimitError("Live streams are not supported")
     max_minutes = settings.MAX_VIDEO_DURATION_MINUTES
