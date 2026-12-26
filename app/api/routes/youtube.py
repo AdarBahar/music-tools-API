@@ -15,10 +15,12 @@ from app.services.youtube_service import YouTubeService
 from app.core.auth import verify_api_key
 from app.core.config import settings
 from app.core.rate_limit import limit
+from app.core.request_guard import guarded_route, json_body_limit
 from app.core.metrics import MetricsContext
 
 logger = logging.getLogger(__name__)
-router = APIRouter()
+# The guard checks the key, the rate limit and the size before the body is read.
+router = APIRouter(route_class=guarded_route(json_body_limit))
 
 
 _YOUTUBE_HOSTS = {
