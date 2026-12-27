@@ -290,7 +290,7 @@ def stalled_hls_url():
                     f"#EXTINF:1,\n{n}.ts\n" for n in range(4)) + "#EXT-X-ENDLIST\n"
                 body = body.encode()
             elif self.path == "/0.ts":
-                body = _silent_wav()  # ffmpeg can convert this segment alone
+                body = b"\x00" * 1024
             else:
                 stop.wait(30)
                 return
@@ -319,16 +319,17 @@ def test_stalled_fragments_stop_at_the_time_limit(client, auth, fake_youtube, st
     before = set(out_dir.iterdir())
     start = time.monotonic()
     r = _convert(client, auth)
-    assert time.monotonic() - start < 6  # about 12 seconds without the check before a retry
+    assert time.monotonic() - start < 3  # about 4 seconds without the check before a retry
     assert r.status_code == 504
     assert set(out_dir.iterdir()) == before
 
 
-@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
 def test_missing_fragment_fails_the_download(client, auth, fake_youtube, stalled_hls_url,
                                              out_dir, monkeypatch):
     """yt-dlp must not skip the fragment and return a file with a gap."""
     monkeypatch.setattr(settings, "YOUTUBE_SOCKET_TIMEOUT", 0.1)
+    # No conversion, so that the test also runs without ffmpeg.
+    monkeypatch.setattr(yt_dlp.postprocessor.FFmpegExtractAudioPP, "run", lambda self, info: ([], info))
     fake_youtube.info = {"url": stalled_hls_url, "protocol": "m3u8_native"}
     before = set(out_dir.iterdir())
     r = _convert(client, auth)
