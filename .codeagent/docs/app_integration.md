@@ -540,7 +540,7 @@ Most errors use FastAPI's format:
 }
 ```
 
-Validation errors (status 422) return a list in `detail`. Each item has `loc`, `msg`, and `type`. Pipeline failures (status 500, 502, 503, 507) return `success: false` and an `error` string.
+Validation errors (status 422) return a list in `detail`. Each item has `loc`, `msg`, and `type`. Pipeline failures (status 500, 502, 503, 507) return `success: false` and an `error` string. A video over a limit (status 422 from `/youtube-to-mp3`) also uses this form.
 
 ### Common Errors
 
@@ -549,6 +549,7 @@ Validation errors (status 422) return a list in `detail`. Each item has `loc`, `
 | 401 | Invalid API key | Check your X-API-Key header |
 | 400 | Invalid YouTube URL path or query | Use a standard YouTube link |
 | 422 | URL on another host, or unsupported `audio_format` | Use a YouTube host and a supported format (mp3, m4a, wav, flac, aac, opus) |
+| 422 | Stream that is live now, or a video that is too long or too large | Use a shorter video |
 | 413 | File too large | Reduce the file size (default limit 100 MB, set by `MAX_FILE_SIZE_MB`) |
 | 429 | Rate limit exceeded | Wait and retry with exponential backoff |
 | 500 | Server error | Retry or contact support |

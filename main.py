@@ -498,7 +498,7 @@ async def get_metrics():
     except Exception as e:
         logger.error(f"Error generating metrics: {e}")
         return Response(
-            content=f"# Error generating metrics: {e}\n",
+            content="# Error generating metrics\n",
             media_type="text/plain"
         )
 

@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.core.rate_limit import limit
+from app.core.request_guard import guarded_route, upload_body_limit
 from app.models.responses import StemSeparationResponse, StemFiles
 from app.services.stem_service import StemSeparationService, SecurityError, InsufficientStorageError
 from app.core.auth import verify_api_key
@@ -23,7 +24,8 @@ from app.core.upload_validation import upload_validator
 
 # Use Uvicorn's configured logger so logs reliably appear in journalctl/systemd.
 logger = logging.getLogger("uvicorn.error")
-router = APIRouter()
+# The guard checks the key, the rate limit and the size before the body is read.
+router = APIRouter(route_class=guarded_route(upload_body_limit))
 
 
 @router.post(

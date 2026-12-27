@@ -91,7 +91,7 @@ def cleanup_all_directories() -> dict:
             results[name] = {
                 "removed_files": 0,
                 "status": "error",
-                "error": str(e)
+                "error": "Cleanup failed. The server log has the details."
             }
             logger.error(f"Failed to clean {name} directory: {e}")
     
@@ -152,7 +152,7 @@ def get_directory_stats(directory: Path) -> dict:
                 oldest_time = min(oldest_time, file_stats.st_mtime)
     except Exception as e:
         logger.error(f"Error getting stats for {directory}: {e}")
-        return {"error": str(e)}
+        return {"error": "Not available. The server log has the details."}
     
     oldest_age_hours = (current_time - oldest_time) / 3600 if file_count > 0 else 0
     
