@@ -12,7 +12,7 @@ docker compose up                                   # API :8001, Redis :6380, Ng
 ```
 
 - Add `requirements-audio.txt` for a real Demucs run. It installs torch and Demucs.
-- CI runs `python -m pytest -q` on Python 3.12 for each push and pull request.
+- CI runs `python -m pytest -q` on Python 3.10 (the Docker version) and 3.12 for each push and pull request.
 
 ## Layout
 

@@ -166,3 +166,24 @@ def test_temp_space_of_the_active_job_does_not_refuse_a_waiting_request(auth, mo
         return await first, await second
 
     assert [r.status_code for r in asyncio.run(run())] == [200, 200]
+
+
+def test_output_disk_that_fills_during_the_wait_gives_507_and_starts_no_job(auth, monkeypatch):
+    usage = namedtuple("usage", "total used free")
+
+    def disk_usage(path):
+        full = str(path) == str(settings.OUTPUT_DIR) and SlowDemucs.runs
+        return usage(10**12, 0, 0 if full else 10**12)
+
+    monkeypatch.setattr(stem_service.shutil, "disk_usage", disk_usage)
+
+    async def run():
+        first = asyncio.create_task(_send(auth))
+        second = asyncio.create_task(_send(auth))
+        await _until_first_job_runs()
+        await asyncio.sleep(0.3)
+        SlowDemucs.finish.set()
+        return await first, await second
+
+    assert sorted(r.status_code for r in asyncio.run(run())) == [200, 507]
+    assert SlowDemucs.runs == 1

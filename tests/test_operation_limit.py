@@ -1,7 +1,9 @@
 """The limit for heavy operations: wait for a slot, then refuse."""
 
 import asyncio
+import random
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -95,3 +97,40 @@ def test_nginx_waits_longer_than_the_api():
     api_limit = (defaults.STEM_SEPARATION_TIMEOUT + defaults.OPERATION_WAIT_SECONDS
                  + main.SERVICE_TIMEOUT_GRACE)
     assert limits and all(int(limit) > api_limit for limit in limits)
+
+
+def test_cancellation_at_the_end_of_the_wait_does_not_lock_the_limiter(monkeypatch):
+    """asyncio.wait_for can keep the lock in this case before Python 3.12."""
+    monkeypatch.setattr(settings, "OPERATION_WAIT_SECONDS", 0.01)
+    rng = random.Random(1)
+
+    async def job(limiter, seconds):
+        try:
+            await _job(limiter, [], "job", seconds)
+        except OperationLimitError:
+            pass
+
+    async def one_round():
+        limiter = ConcurrentOperationLimiter()
+        tasks = [asyncio.create_task(job(limiter, rng.random() * 0.02)) for _ in range(6)]
+        for task in tasks[1:]:
+            # Cancel at almost the same time as the end of the wait.
+            asyncio.get_running_loop().call_later(0.0095 + rng.random() * 0.0015, task.cancel)
+        _, pending = await asyncio.wait(tasks, timeout=2)
+        return not pending and limiter.active_operations == 0 and not limiter.slot_released.locked()
+
+    async def run():
+        # Separate limiters, so the rounds can run in small groups.
+        for _ in range(20):
+            if not all(await asyncio.gather(*(one_round() for _ in range(5)))):
+                results.append("locked")
+                return
+        results.append("ok")
+
+    # A locked limiter also stops asyncio.run() from ending. In a daemon thread, the
+    # test fails and does not hang.
+    results = []
+    thread = threading.Thread(target=lambda: asyncio.run(run()), daemon=True)
+    thread.start()
+    thread.join(20)
+    assert results == ["ok"]
