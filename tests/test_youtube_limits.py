@@ -129,20 +129,25 @@ def test_info_has_a_rate_limit(client, auth):
     assert codes == [400] * 20 + [429]
 
 
-@pytest.fixture
-def media_url():
-    """A local server with a short silent WAV file."""
+def _silent_wav():
     data = io.BytesIO()
     with wave.open(data, "wb") as w:
         w.setparams((1, 2, 8000, 0, "NONE", ""))
         w.writeframes(b"\x00" * 16000)
+    return data.getvalue()
+
+
+@pytest.fixture
+def media_url():
+    """A local server with a short silent WAV file."""
+    data = _silent_wav()
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             self.send_response(200)
-            self.send_header("Content-Length", str(len(data.getvalue())))
+            self.send_header("Content-Length", str(len(data)))
             self.end_headers()
-            self.wfile.write(data.getvalue())
+            self.wfile.write(data)
 
         def log_message(self, *args):
             pass
@@ -211,7 +216,9 @@ def test_slow_download_stops_at_the_time_limit(client, auth, fake_youtube, slow_
     r = _convert(client, auth)
     assert time.monotonic() - start < 3
     assert r.status_code == 504
-    assert r.json()["success"] is False and "1 seconds" in r.json()["error"]
+    # The text comes from the service, not from the timeout middleware.
+    assert r.json()["success"] is False
+    assert r.json()["error"] == "The download took more than 1 seconds"
     assert set(out_dir.iterdir()) == before
     assert not list(settings.TEMP_DIR.iterdir())
 
@@ -241,6 +248,34 @@ def test_time_limit_includes_the_wait_for_a_thread(fake_youtube, media_url):
     result = youtube_service.YouTubeService().download_audio(
         URL, started_at=time.monotonic() - settings.YOUTUBE_DOWNLOAD_TIMEOUT - 1)
     assert result["status_code"] == 504
+    assert fake_youtube.calls == 0  # a late job does not contact YouTube
+
+
+def test_route_starts_the_clock(client, auth, monkeypatch):
+    class Clock:
+        monotonic = staticmethod(lambda: 1234.5)
+
+    seen = []
+    monkeypatch.setattr(youtube_routes, "time", Clock)
+    monkeypatch.setattr(youtube_service.YouTubeService, "download_audio",
+                        lambda self, **k: seen.append(k["started_at"]) or {"success": False, "error": "x"})
+    _convert(client, auth)
+    assert seen == [1234.5]
+
+
+def test_error_after_the_time_limit_gives_504(client, auth, fake_youtube, monkeypatch):
+    class Clock:
+        now = 1000.0
+        monotonic = staticmethod(lambda: Clock.now)
+
+    def late_error(self, url):
+        Clock.now += settings.YOUTUBE_DOWNLOAD_TIMEOUT + 1
+        raise ExtractorError("timed out", expected=True)
+
+    monkeypatch.setattr(youtube_service, "time", Clock)
+    monkeypatch.setattr(youtube_routes, "time", Clock)
+    monkeypatch.setattr(fake_youtube, "_real_extract", late_error)
+    assert _convert(client, auth).status_code == 504
 
 
 @pytest.fixture
@@ -255,7 +290,7 @@ def stalled_hls_url():
                     f"#EXTINF:1,\n{n}.ts\n" for n in range(4)) + "#EXT-X-ENDLIST\n"
                 body = body.encode()
             elif self.path == "/0.ts":
-                body = b"\x00" * 1024
+                body = _silent_wav()  # ffmpeg can convert this segment alone
             else:
                 stop.wait(30)
                 return
@@ -286,4 +321,16 @@ def test_stalled_fragments_stop_at_the_time_limit(client, auth, fake_youtube, st
     r = _convert(client, auth)
     assert time.monotonic() - start < 6  # about 12 seconds without the check before a retry
     assert r.status_code == 504
+    assert set(out_dir.iterdir()) == before
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
+def test_missing_fragment_fails_the_download(client, auth, fake_youtube, stalled_hls_url,
+                                             out_dir, monkeypatch):
+    """yt-dlp must not skip the fragment and return a file with a gap."""
+    monkeypatch.setattr(settings, "YOUTUBE_SOCKET_TIMEOUT", 0.1)
+    fake_youtube.info = {"url": stalled_hls_url, "protocol": "m3u8_native"}
+    before = set(out_dir.iterdir())
+    r = _convert(client, auth)
+    assert r.status_code == 502
     assert set(out_dir.iterdir()) == before

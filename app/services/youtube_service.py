@@ -150,6 +150,8 @@ class YouTubeService:
                     'noplaylist': True,  # Download one video even if the URL has a list= parameter
                     'socket_timeout': settings.YOUTUBE_SOCKET_TIMEOUT,
                     'fragment_retries': 3,
+                    # yt-dlp skips a failed fragment by default. The audio would have a gap.
+                    'skip_unavailable_fragments': False,
                     'retries': 3,
                     'progress_hooks': [check_download_size, check_deadline],
                     'postprocessor_hooks': [check_deadline],
@@ -164,6 +166,7 @@ class YouTubeService:
                 
                 # Extract one time. Check the limits before the download starts.
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                    check_deadline()
                     info = ydl.extract_info(url, download=False)
                     check_deadline()
                     check_video_limits(info)
@@ -210,12 +213,7 @@ class YouTubeService:
                 }
                 
         except DownloadTimeoutError as e:
-            logger.warning(f"Download stopped: {e}")
-            return {
-                'success': False,
-                'error': str(e),
-                'status_code': 504
-            }
+            return self._timeout_result(e)
         except DownloadLimitError as e:
             logger.warning(f"Download refused: {e}")
             return {
@@ -225,6 +223,10 @@ class YouTubeService:
             }
         except DownloadError as e:
             logger.error(f"yt-dlp download error: {e}")
+            try:
+                check_deadline()  # the last attempt can fail after the time limit
+            except DownloadTimeoutError as timeout:
+                return self._timeout_result(timeout)
             return {
                 'success': False,
                 'error': public_error(e)
@@ -236,6 +238,15 @@ class YouTubeService:
                 'error': "Download failed. The server log has the details."
             }
     
+    @staticmethod
+    def _timeout_result(error: DownloadTimeoutError) -> Dict[str, Any]:
+        logger.warning(f"Download stopped: {error}")
+        return {
+            'success': False,
+            'error': str(error),
+            'status_code': 504
+        }
+
     def _extract_metadata(self, info: Dict[str, Any]) -> VideoMetadata:
         """Extract metadata from yt-dlp info"""
         return VideoMetadata(
