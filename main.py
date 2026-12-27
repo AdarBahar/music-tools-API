@@ -217,7 +217,9 @@ async def timeout_middleware(request: Request, call_next):
     path = request.url.path
     if "/separate-stems" in path:
         timeout = settings.STEM_SEPARATION_TIMEOUT
-    elif "/youtube-to-mp3" in path or "/youtube-info" in path:
+    elif "/youtube-info" in path:
+        timeout = settings.YOUTUBE_DOWNLOAD_TIMEOUT
+    elif "/youtube-to-mp3" in path:
         # The service stops the job at the limit. Give it time to send its own 504.
         timeout = settings.YOUTUBE_DOWNLOAD_TIMEOUT + SERVICE_TIMEOUT_GRACE
     elif "/health" in path or "/api/v1/stats" in path:

@@ -46,12 +46,14 @@ class DownloadTimeoutError(DownloadCancelled):
     """Raised when one job uses more than YOUTUBE_DOWNLOAD_TIMEOUT."""
 
 
-def deadline_check(seconds: float) -> Callable[..., None]:
-    """Return a function that raises after `seconds`. It is also a yt-dlp hook.
+def deadline_check(seconds: float, started_at: Optional[float] = None) -> Callable[..., None]:
+    """Return a function that raises `seconds` after `started_at` (default: now).
+
+    The function is also a yt-dlp hook.
 
     A worker thread cannot be cancelled, so the job must check the time itself.
     """
-    deadline = time.monotonic() + seconds
+    deadline = (time.monotonic() if started_at is None else started_at) + seconds
 
     def check(status: Optional[Dict[str, Any]] = None) -> None:
         if time.monotonic() > deadline:
@@ -105,7 +107,8 @@ class YouTubeService:
         url: str,
         audio_quality: int = 0,
         audio_format: str = "mp3",
-        extract_metadata: bool = True
+        extract_metadata: bool = True,
+        started_at: Optional[float] = None
     ) -> Dict[str, Any]:
         """
         Download audio from YouTube URL
@@ -115,12 +118,14 @@ class YouTubeService:
             audio_quality: Audio quality (0=best, 10=worst)
             audio_format: Output audio format
             extract_metadata: Whether to extract video metadata
+            started_at: time.monotonic() value when the request started. The
+                time limit includes the wait for a worker thread.
             
         Returns:
             Dictionary with download results
         """
         file_id = str(uuid.uuid4())
-        check_deadline = deadline_check(settings.YOUTUBE_DOWNLOAD_TIMEOUT)
+        check_deadline = deadline_check(settings.YOUTUBE_DOWNLOAD_TIMEOUT, started_at)
         
         try:
             # Create temporary directory for this download
@@ -148,6 +153,11 @@ class YouTubeService:
                     'retries': 3,
                     'progress_hooks': [check_download_size, check_deadline],
                     'postprocessor_hooks': [check_deadline],
+                    # A stalled download calls no progress hook. yt-dlp calls these before a retry.
+                    'retry_sleep_functions': {
+                        kind: (lambda n: check_deadline())
+                        for kind in ('http', 'fragment', 'file_access', 'extractor')
+                    },
                 }
 
                 ydl_opts.update(build_cookie_opts())

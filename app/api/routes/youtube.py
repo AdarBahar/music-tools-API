@@ -4,6 +4,7 @@ YouTube to MP3 API routes
 
 import logging
 import re
+import time
 from typing import Optional
 from urllib.parse import parse_qs, urlparse
 from fastapi import APIRouter, HTTPException, Depends, Request
@@ -128,6 +129,8 @@ async def youtube_to_mp3(
                 detail="Invalid YouTube URL"
             )
 
+        # The time limit includes the wait for a worker thread.
+        started_at = time.monotonic()
         youtube_service = YouTubeService()
 
         # Download the audio with metrics tracking
@@ -139,7 +142,8 @@ async def youtube_to_mp3(
                 url=video_url,
                 audio_quality=youtube_request.audio_quality,
                 audio_format=youtube_request.audio_format,
-                extract_metadata=youtube_request.extract_metadata
+                extract_metadata=youtube_request.extract_metadata,
+                started_at=started_at
             )
             if not result['success']:
                 metrics.record_failure()
