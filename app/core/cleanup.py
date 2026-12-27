@@ -4,7 +4,6 @@ File cleanup utilities for managing temporary files and old downloads
 
 import os
 import time
-import atexit
 import logging
 import threading
 from pathlib import Path
@@ -92,7 +91,7 @@ def cleanup_all_directories() -> dict:
             results[name] = {
                 "removed_files": 0,
                 "status": "error",
-                "error": str(e)
+                "error": "Cleanup failed. The server log has the details."
             }
             logger.error(f"Failed to clean {name} directory: {e}")
     
@@ -147,12 +146,13 @@ def get_directory_stats(directory: Path) -> dict:
     try:
         for file_path in directory.rglob("*"):
             if file_path.is_file():
+                file_stats = file_path.stat()
                 file_count += 1
-                total_size += file_path.stat().st_size
-                oldest_time = min(oldest_time, file_path.stat().st_mtime)
+                total_size += file_stats.st_size
+                oldest_time = min(oldest_time, file_stats.st_mtime)
     except Exception as e:
         logger.error(f"Error getting stats for {directory}: {e}")
-        return {"error": str(e)}
+        return {"error": "Not available. The server log has the details."}
     
     oldest_age_hours = (current_time - oldest_time) / 3600 if file_count > 0 else 0
     
@@ -234,16 +234,3 @@ def cleanup_files(file_paths: List[str]) -> int:
         logger.info(f"Cleaned up {cleaned_count}/{len(file_paths)} files")
     
     return cleaned_count
-
-
-def register_cleanup_on_exit(file_path: str) -> None:
-    """
-    Register a file for cleanup when the process exits
-    
-    Args:
-        file_path: Path to file to cleanup on exit
-    """
-    def cleanup_on_exit():
-        cleanup_file(file_path)
-    
-    atexit.register(cleanup_on_exit)

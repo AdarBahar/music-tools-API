@@ -65,6 +65,9 @@ class Settings(BaseSettings):
     # Optional: browser name for yt-dlp cookie import (for example "firefox").
     # Empty means no browser cookies. Use it only on a machine with that browser profile.
     YOUTUBE_COOKIES_FROM_BROWSER: str = ""
+    # Limits for one YouTube download. 0 means no limit.
+    MAX_VIDEO_DURATION_MINUTES: int = 180
+    MAX_DOWNLOAD_SIZE_MB: int = 500
     
     # Demucs Settings
     DEFAULT_DEMUCS_MODEL: str = "htdemucs"

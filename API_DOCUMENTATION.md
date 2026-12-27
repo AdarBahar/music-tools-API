@@ -56,9 +56,9 @@ Rate limits apply when `ENABLE_RATE_LIMITING=true` (the default). The limit appl
 |-------|-------|
 | `POST /api/v1/youtube-to-mp3` | 3 per minute |
 | `POST /api/v1/separate-stems` | 3 per minute |
-| `GET /api/v1/download/...` (files and stems) | 20 per minute |
+| `GET /api/v1/download/...` (files and stems), `GET /api/v1/youtube-info` | 20 per minute |
 | `GET /api/v1/download/{file_id}/info`, `GET /api/v1/models`, `GET /api/v1/stats`, `GET /health`, `GET /` | 60 per minute |
-| `GET /api/v1/youtube-info`, `GET /api/v1/formats`, `POST /api/v1/cleanup` | No limit |
+| `GET /api/v1/formats`, `POST /api/v1/cleanup` | No limit |
 
 The limit values come from `RATE_LIMIT_HEAVY_OPERATIONS`, `RATE_LIMIT_LIGHT_OPERATIONS`, and `RATE_LIMIT_INFO_OPERATIONS`.
 
@@ -93,11 +93,11 @@ A validation error (HTTP 422) returns a list in `detail`. Each item has `loc`, `
 | 400 | Invalid parameter, invalid YouTube URL path or query, invalid UUID, unsupported model or format, invalid stem name | Most routes |
 | 401 | API key missing or invalid | Routes that need a key |
 | 404 | File not found | Download routes |
-| 413 | Upload larger than `MAX_FILE_SIZE_MB` | `POST /api/v1/separate-stems` |
-| 422 | Invalid request body: URL on another host, unsupported `audio_format`, `audio_quality` outside 0 to 10 | `POST /api/v1/youtube-to-mp3` |
+| 413 | Request body too large. The limit for an upload is `MAX_FILE_SIZE_MB` plus 1 MB for the form data. The limit for a JSON body is 64 KB. | `POST` routes with a body |
+| 422 | Invalid request body: URL on another host, unsupported `audio_format`, `audio_quality` outside 0 to 10. Also a stream that is live now, or a video over `MAX_VIDEO_DURATION_MINUTES` or `MAX_DOWNLOAD_SIZE_MB`. | `POST /api/v1/youtube-to-mp3` |
 | 429 | Rate limit exceeded | Routes with a limit |
 | 500 | Internal error or separation failed | Any route |
-| 502 | Download failed | `POST /api/v1/youtube-to-mp3` |
+| 502 | Download failed, or a stream that has not started | `POST /api/v1/youtube-to-mp3` |
 | 503 | Server busy or low memory. The response has the header `Retry-After: 30`. | `POST /api/v1/separate-stems` |
 | 504 | Request time limit reached | Any route |
 | 507 | Disk full | `POST /api/v1/separate-stems` |
@@ -145,6 +145,10 @@ Download the audio of a YouTube video and convert it.
 | `extract_metadata` | boolean | `true` | `true` returns the `metadata` object. `false` skips the metadata request. |
 
 A URL with a `list=` parameter downloads one video. It does not download the playlist.
+
+The URL must point to one video: `/watch?v=<id>`, `/shorts/<id>`, `/live/<id>`, `/embed/<id>`, `/v/<id>`, or `youtu.be/<id>`. A playlist, channel, or search page returns 400.
+
+A stream that is live now, a video longer than `MAX_VIDEO_DURATION_MINUTES` (default 180), or a download larger than `MAX_DOWNLOAD_SIZE_MB` (default 500) returns 422 with an `error` text. A stream that has not started has no audio yet and returns 502.
 
 **Example:**
 
@@ -224,7 +228,7 @@ Get the metadata of a YouTube video. The service does not download the audio.
 }
 ```
 
-The `description` value is cut to 500 characters. The `audio_formats` list shows up to five audio-only formats.
+The `description` value is cut to 500 characters. The `audio_formats` list shows up to five audio-only formats. Each item has `format_id`, `ext`, `acodec`, `abr`, `asr`, `audio_channels`, and `filesize`.
 
 ### POST /api/v1/separate-stems
 
@@ -473,6 +477,8 @@ The file `.env.example` lists all settings with comments. These settings are the
 | `API_PORT` | `8000` | Server port for a manual run |
 | `DEBUG` | `false` | Enables the documentation pages and the reload mode |
 | `MAX_FILE_SIZE_MB` | `100` | Upload size limit |
+| `MAX_VIDEO_DURATION_MINUTES` | `180` | Longest YouTube video. `0` means no limit |
+| `MAX_DOWNLOAD_SIZE_MB` | `500` | Largest YouTube download. `0` means no limit |
 | `CLEANUP_INTERVAL_HOURS` | `24` | How often the cleanup job runs |
 | `FILE_RETENTION_HOURS` | `48` | How long output files stay on the server |
 | `DEFAULT_AUDIO_QUALITY` | `0` | Default `audio_quality` |

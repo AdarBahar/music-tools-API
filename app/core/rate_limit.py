@@ -83,3 +83,15 @@ def limit(rate: str) -> Callable:
     if limiter is None:
         return lambda f: f
     return limiter.limit(rate)
+
+
+def check_limit(request: Request, endpoint: Callable) -> None:
+    """Apply the limit of `endpoint` now, before the request body is read.
+
+    slowapi keeps the "complete" flag in the request state, so the decorator
+    does not count the same request again. slowapi has no public function for this.
+    """
+    if limiter is None or not limiter.enabled:
+        return
+    limiter._check_request_limit(request, endpoint, False)
+    request.state._rate_limiting_complete = True

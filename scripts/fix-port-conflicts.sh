@@ -59,12 +59,12 @@ if check_port 8000; then
     else
         suggest_alternative 8001 "API"
         api_alt=$?
-        echo "💡 Update docker-compose.yml ports section to: \"$api_alt:8000\""
+        echo "💡 Update docker-compose.yml ports section to: \"\${API_BIND_ADDRESS:-127.0.0.1}:$api_alt:8000\""
     fi
     echo ""
 else
     echo "✅ Port 8000 (API) is available"
-    echo "💡 You can change docker-compose.yml back to \"8000:8000\" if preferred"
+    echo "💡 You can change docker-compose.yml back to \"\${API_BIND_ADDRESS:-127.0.0.1}:8000:8000\" if preferred"
 fi
 
 # Check Redis port (6379)

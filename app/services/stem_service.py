@@ -412,7 +412,7 @@ class StemSeparationService:
             logger.error(f"Unexpected error during stem separation: {e}")
             return {
                 'success': False,
-                'error': f"Unexpected error: {str(e)}"
+                'error': "Stem separation failed. The server log has the details."
             }
     
     def _find_stems_directory(self, demucs_output_dir: str) -> Optional[str]:
