@@ -31,7 +31,7 @@ docker compose up                                   # API :8001, Redis :6380, Ng
 - **Client address:** `get_client_ip` trusts `X-Forwarded-For` only from `TRUSTED_PROXIES`. Do not widen this list to a large range.
 - **File names:** the file system limit is 255 bytes, not characters. Use `truncate_utf8` in `app/core/filenames.py`. YouTube files are `<file_id> - <title>.<ext>`.
 - **Paths from users:** sanitize every name that comes from a user. A path must stay inside its job directory.
-- **Errors:** do not send Demucs output or server paths to the client. Log them. The route maps errors to 500, 503 (with `Retry-After`) and 507.
+- **Errors:** do not send Demucs output or server paths to the client. Log them. The route maps errors to 500, 503 (with `Retry-After`), 504 and 507.
 - **Secrets:** compare keys with `hmac.compare_digest`. `/metrics` needs an API key. `/health` shows details only with a valid key.
 - **Settings:** add each new setting to `app/core/config.py` and to `.env.example`. Never write a secret value in a file.
 - **Pydantic:** use the V2 style (`field_validator`, `model_validator`, `SettingsConfigDict`).

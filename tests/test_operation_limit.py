@@ -1,12 +1,17 @@
 """The limit for heavy operations: wait for a slot, then refuse."""
 
 import asyncio
+import re
 import time
+from pathlib import Path
 
 import pytest
 
+import main
 from app.core.config import Settings, settings
 from app.core.memory_management import ConcurrentOperationLimiter, OperationLimitError
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture(autouse=True)
@@ -73,3 +78,20 @@ def test_cancelled_wait_does_not_use_a_slot():
         return limiter.active_operations
 
     assert asyncio.run(run()) == 0
+
+
+def test_request_limits_leave_time_for_the_service_response(monkeypatch):
+    monkeypatch.setattr(settings, "STEM_SEPARATION_TIMEOUT", 1800)
+    monkeypatch.setattr(settings, "OPERATION_WAIT_SECONDS", 40)
+    monkeypatch.setattr(settings, "YOUTUBE_DOWNLOAD_TIMEOUT", 600)
+    assert main.request_timeout("/api/v1/separate-stems") == 1800 + 40 + 30
+    assert main.request_timeout("/api/v1/youtube-to-mp3") == 600 + 30
+    assert main.request_timeout("/api/v1/youtube-info") == 600
+
+
+def test_nginx_waits_longer_than_the_api():
+    limits = re.findall(r"proxy_read_timeout (\d+)s;", (ROOT / "nginx.conf").read_text())
+    defaults = Settings(_env_file=None)
+    api_limit = (defaults.STEM_SEPARATION_TIMEOUT + defaults.OPERATION_WAIT_SECONDS
+                 + main.SERVICE_TIMEOUT_GRACE)
+    assert limits and all(int(limit) > api_limit for limit in limits)

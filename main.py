@@ -206,6 +206,22 @@ async def observability_middleware(request: Request, call_next):
 SERVICE_TIMEOUT_GRACE = 30
 
 
+def request_timeout(path: str) -> int:
+    """Return the time limit in seconds for a request path."""
+    if "/separate-stems" in path:
+        # The time limit of the service starts after the wait for a free slot.
+        return (settings.STEM_SEPARATION_TIMEOUT + settings.OPERATION_WAIT_SECONDS
+                + SERVICE_TIMEOUT_GRACE)
+    if "/youtube-info" in path:
+        return settings.YOUTUBE_DOWNLOAD_TIMEOUT
+    if "/youtube-to-mp3" in path:
+        # The service stops the job at the limit. Give it time to send its own 504.
+        return settings.YOUTUBE_DOWNLOAD_TIMEOUT + SERVICE_TIMEOUT_GRACE
+    if "/health" in path or "/api/v1/stats" in path:
+        return 30  # Short timeout for health/info endpoints
+    return settings.API_REQUEST_TIMEOUT
+
+
 # Add timeout middleware for API requests
 @app.middleware("http") 
 async def timeout_middleware(request: Request, call_next):
@@ -213,19 +229,8 @@ async def timeout_middleware(request: Request, call_next):
     import asyncio
     from fastapi.responses import JSONResponse
     
-    # Determine timeout based on endpoint
     path = request.url.path
-    if "/separate-stems" in path:
-        # The time limit of the service starts after the wait for a free slot.
-        timeout = (settings.STEM_SEPARATION_TIMEOUT + settings.OPERATION_WAIT_SECONDS
-                   + SERVICE_TIMEOUT_GRACE)
-    elif "/youtube-to-mp3" in path or "/youtube-info" in path:
-        # The service stops the job at the limit. Give it time to send its own 504.
-        timeout = settings.YOUTUBE_DOWNLOAD_TIMEOUT + SERVICE_TIMEOUT_GRACE
-    elif "/health" in path or "/api/v1/stats" in path:
-        timeout = 30  # Short timeout for health/info endpoints
-    else:
-        timeout = settings.API_REQUEST_TIMEOUT
+    timeout = request_timeout(path)
     
     try:
         response = await asyncio.wait_for(
