@@ -15,7 +15,7 @@ from app.core.request_guard import guarded_route, upload_body_limit
 from app.models.responses import StemSeparationResponse, StemFiles
 from app.services.stem_service import StemSeparationService, SecurityError, InsufficientStorageError
 from app.core.auth import verify_api_key
-from app.core.cleanup import temp_file_manager, cleanup_file, register_cleanup_on_exit
+from app.core.cleanup import temp_file_manager, cleanup_file
 from app.core.memory_management import (
     memory_monitor, streaming_handler, operation_limiter, OperationLimitError
 )
@@ -71,9 +71,6 @@ async def separate_stems(
         # Stream upload to temporary file to avoid loading into memory
         temp_file_path = await streaming_handler.stream_upload_to_temp(file)
         
-        # Register cleanup on exit to ensure cleanup even if process crashes
-        register_cleanup_on_exit(str(temp_file_path))
-        
         # Use context manager for guaranteed cleanup
         async with temp_file_manager(str(temp_file_path)) as managed_temp_path:
             try:
@@ -110,7 +107,7 @@ async def separate_stems(
                 stem_service = StemSeparationService()
                 
                 # Track processing time with metrics
-                with MetricsContext("stem_separation"):
+                with MetricsContext("stem_separation") as metrics:
                     result = await stem_service.separate_stems(
                         audio_file_path=managed_temp_path,
                         model=model,
@@ -118,6 +115,8 @@ async def separate_stems(
                         stems=requested_stems,
                         original_filename=file.filename
                     )
+                    if not result['success']:
+                        metrics.record_failure()
                 
                 if not result['success']:
                     # Keep the same body shape as a success, with an error status code.

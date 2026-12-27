@@ -118,13 +118,13 @@ def record_error(endpoint: str, error_type: str):
             logger.debug(f"Failed to record error metrics: {e}")
 
 
-def set_active_operations(operation_type: str, count: int):
-    """Set active operations count"""
+def change_active_operations(operation_type: str, change: int):
+    """Add `change` (1 or -1) to the active operations count"""
     if ACTIVE_OPERATIONS:
         try:
-            ACTIVE_OPERATIONS.labels(operation_type=operation_type).set(count)
+            ACTIVE_OPERATIONS.labels(operation_type=operation_type).inc(change)
         except Exception as e:
-            logger.debug(f"Failed to set active operations: {e}")
+            logger.debug(f"Failed to change active operations: {e}")
 
 
 _PROCESS = None
@@ -173,16 +173,20 @@ class MetricsContext:
     def __enter__(self):
         self.start_time = time.time()
         # Increment active operations
-        set_active_operations(self.operation_type, 1)
+        change_active_operations(self.operation_type, 1)
         return self
     
+    def record_failure(self):
+        """Count an operation that failed without an exception"""
+        record_error(self.operation_type, "operation_failed")
+
     def __exit__(self, exc_type, exc_val, exc_tb):
         if self.start_time:
             duration = time.time() - self.start_time
             record_processing_time(self.operation_type, duration)
         
         # Decrement active operations
-        set_active_operations(self.operation_type, 0)
+        change_active_operations(self.operation_type, -1)
         
         # Record error if exception occurred
         if exc_type:
