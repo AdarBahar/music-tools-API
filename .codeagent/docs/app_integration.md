@@ -540,7 +540,7 @@ Most errors use FastAPI's format:
 }
 ```
 
-Validation errors (status 422) return a list in `detail`. Each item has `loc`, `msg`, and `type`. Pipeline failures (status 500, 502, 503, 507) return `success: false` and an `error` string. A video over a limit (status 422 from `/youtube-to-mp3`) also uses this form.
+Validation errors (status 422) return a list in `detail`. Each item has `loc`, `msg`, and `type`. Pipeline failures (status 500, 502, 503, 504, 507) return `success: false` and an `error` string. A video over a limit (status 422 from `/youtube-to-mp3`) also uses this form.
 
 ### Common Errors
 

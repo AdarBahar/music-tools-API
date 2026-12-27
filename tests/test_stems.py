@@ -1,4 +1,5 @@
 import os
+import subprocess
 from collections import namedtuple
 from pathlib import Path
 
@@ -89,6 +90,7 @@ def test_full_disk_gives_507(client, auth, monkeypatch):
 
 def test_busy_server_gives_503_with_retry_after(client, auth, monkeypatch):
     monkeypatch.setattr(settings, "MAX_CONCURRENT_OPERATIONS", 0)
+    monkeypatch.setattr(settings, "OPERATION_WAIT_SECONDS", 0.1)
     r = _post(client, auth, "a.wav")
     assert r.status_code == 503
     assert r.headers["retry-after"] == "30"
@@ -160,3 +162,16 @@ def test_storage_error_hides_the_path(client, auth, out_dir, monkeypatch):
     assert r.status_code == 500
     assert str(out_dir) not in r.text
     assert _jobs(out_dir) == before
+
+
+def test_timeout_gives_504_with_the_configured_limit(client, auth, monkeypatch):
+    def timed_out(self, timeout=None):
+        if timeout:
+            raise subprocess.TimeoutExpired("demucs", timeout)
+        return "", ""
+
+    monkeypatch.setattr(settings, "STEM_SEPARATION_TIMEOUT", 77)
+    monkeypatch.setattr(FakeDemucs, "communicate", timed_out)
+    r = _post(client, auth, "a.wav")
+    assert r.status_code == 504
+    assert "77 seconds" in r.json()["error"]

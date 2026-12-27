@@ -40,6 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A stem separation returns 500 when one of the requested stems fails. It returned a success without that stem before. The partial files are removed.
 
 ### Changed
+- **BREAKING**: The default of `MAX_CONCURRENT_OPERATIONS` is 1 in each API process. It was 3. Set it in `.env` to run more stem separations at the same time.
+- A stem request waits up to `OPERATION_WAIT_SECONDS` (default 30) for a free slot. Before, it returned 503 immediately. The wait is not part of `processing_time_seconds` or the metrics of active operations and processing time. If the client disconnects during the wait, the separation does not start.
+- A stem separation that reaches `STEM_SEPARATION_TIMEOUT` returns 504 with that value. The Nginx limit is 1900 seconds, so that the API can send this response.
 - `GET /api/v1/download/{file_id}/info` returns `created_at` as an ISO 8601 UTC time (for example `2021-10-18T14:11:30Z`). It was an epoch number in a string.
 - Pydantic V2 style: `@field_validator`, `json_schema_extra` and `SettingsConfigDict`. The deprecation warnings are gone. `/health` uses a timezone-aware timestamp. The value now ends with `+00:00`. A monitor that parses the old format must accept this suffix.
 - The three old print scripts in the repository root are removed. The new `tests/test_models.py` checks the request models.

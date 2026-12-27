@@ -32,7 +32,7 @@ Most errors use FastAPI's `detail` field:
   "detail": "Error description"
 }
 ```
-Pipeline failures (download, separation) return the same body shape as a success, with `success: false` and an `error` string. The status code gives the cause (502, 500, 503, 507).
+Pipeline failures (download, separation) return the same body shape as a success, with `success: false` and an `error` string. The status code gives the cause (502, 500, 503, 504, 507).
 
 ## Future UI Considerations
 

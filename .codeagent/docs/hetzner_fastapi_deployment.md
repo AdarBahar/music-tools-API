@@ -414,7 +414,7 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 1800s;  # 30 min for stem separation
+        proxy_read_timeout 1900s;  # more than the API limit (1860 s)
         proxy_connect_timeout 30s;
         proxy_send_timeout 300s;
         proxy_request_buffering off;

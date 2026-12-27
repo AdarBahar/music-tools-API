@@ -98,7 +98,7 @@ A validation error (HTTP 422) returns a list in `detail`. Each item has `loc`, `
 | 429 | Rate limit exceeded | Routes with a limit |
 | 500 | Internal error or separation failed | Any route |
 | 502 | Download failed, or a stream that has not started | `POST /api/v1/youtube-to-mp3` |
-| 503 | Server busy or low memory. The response has the header `Retry-After: 30`. | `POST /api/v1/separate-stems` |
+| 503 | Server busy (no free slot after `OPERATION_WAIT_SECONDS`) or low memory. The response has the header `Retry-After: 30`. | `POST /api/v1/separate-stems` |
 | 504 | Request time limit reached | Any route |
 | 507 | Disk full | `POST /api/v1/separate-stems` |
 
@@ -460,7 +460,7 @@ Remove the files that are older than `FILE_RETENTION_HOURS`. The periodic cleanu
 
 The server stops a request after these times:
 
-- Stem separation: `STEM_SEPARATION_TIMEOUT` (1800 seconds)
+- Stem separation: `STEM_SEPARATION_TIMEOUT` (1800 seconds), after a wait of up to `OPERATION_WAIT_SECONDS` (30 seconds) for a free slot. The full request, with the upload and the conversion, has 30 more seconds.
 - YouTube download and info: `YOUTUBE_DOWNLOAD_TIMEOUT` (600 seconds). The download stops at this limit and the file is not stored. If a conversion is running, it completes first.
 - Health and stats: 30 seconds
 - All other routes: `API_REQUEST_TIMEOUT` (120 seconds)
@@ -481,6 +481,8 @@ The file `.env.example` lists all settings with comments. These settings are the
 | `MAX_DOWNLOAD_SIZE_MB` | `500` | Largest YouTube download. `0` means no limit |
 | `YOUTUBE_DOWNLOAD_TIMEOUT` | `600` | Time limit for one YouTube download, in seconds |
 | `YOUTUBE_SOCKET_TIMEOUT` | `30` | Longest wait for one network operation, in seconds |
+| `MAX_CONCURRENT_OPERATIONS` | `1` | Stem separations at the same time in each API process |
+| `OPERATION_WAIT_SECONDS` | `30` | How long a stem request waits for a free slot before a 503 |
 | `CLEANUP_INTERVAL_HOURS` | `24` | How often the cleanup job runs |
 | `FILE_RETENTION_HOURS` | `48` | How long output files stay on the server |
 | `DEFAULT_AUDIO_QUALITY` | `0` | Default `audio_quality` |

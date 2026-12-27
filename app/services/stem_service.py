@@ -12,7 +12,7 @@ import tempfile
 import subprocess
 import shutil
 from pathlib import Path
-from typing import Dict, Any, List, Optional
+from typing import Awaitable, Callable, Dict, Any, List, Optional
 
 from app.core.config import settings
 from app.core.filenames import truncate_utf8
@@ -30,6 +30,11 @@ class SecurityError(Exception):
 
 class InsufficientStorageError(Exception):
     """Raised when the server disk has too little free space for a job"""
+    pass
+
+
+class ClientDisconnectedError(Exception):
+    """Raised when the client left before the work started"""
     pass
 
 
@@ -253,7 +258,8 @@ class StemSeparationService:
         model: str = "htdemucs",
         output_format: str = "mp3",
         stems: Optional[List[str]] = None,
-        original_filename: Optional[str] = None
+        original_filename: Optional[str] = None,
+        before_start: Optional[Callable[[], Awaitable[None]]] = None
     ) -> Dict[str, Any]:
         """
         Separate audio file into stems with memory management
@@ -264,12 +270,13 @@ class StemSeparationService:
             output_format: Output format for stems
             stems: Specific stems to extract (None for all)
             original_filename: Original filename to use for naming stems (without extension)
+            before_start: Called after the wait for a free slot and before the work starts.
+                Raise ClientDisconnectedError in it to stop the job.
 
         Returns:
             Dictionary with separation results
         """
         job_id = str(uuid.uuid4())
-        start_time = time.time()
         
         try:
             # Security validation - CRITICAL for preventing command injection
@@ -294,19 +301,23 @@ class StemSeparationService:
             logger.info(f"Starting stem separation: model={validated_model}, format={validated_format}, stems={validated_stems}")
             logger.info(f"File size: {file_size / 1024 / 1024:.1f}MB, estimated memory: {estimated_memory}MB")
 
-            # Fail fast if we don't have enough disk space for Demucs WAV outputs.
             # Demucs writes WAV stems into TEMP_DIR before we convert/move them.
             required_temp_bytes = await asyncio.to_thread(
                 self._estimate_required_temp_bytes, validated_audio_path, len(validated_stems) if validated_stems else 4
             )
-            if required_temp_bytes is not None:
-                self._ensure_disk_space(Path(self.temp_dir), required_temp_bytes, label="TEMP_DIR")
-            # Also ensure some space in OUTPUT_DIR for final converted stems.
+            # Ensure some space in OUTPUT_DIR for final converted stems.
             self._ensure_disk_space(Path(self.output_dir), 256 * 1024 * 1024, label="OUTPUT_DIR")
             
             # Acquire operation slot with memory check
             async with operation_limiter.acquire_operation_slot(f"stem_separation_{job_id}", estimated_memory):
-            
+                # Check TEMP_DIR after the wait. The job before this one used space there.
+                if required_temp_bytes is not None:
+                    self._ensure_disk_space(Path(self.temp_dir), required_temp_bytes, label="TEMP_DIR")
+                if before_start is not None:
+                    await before_start()
+                # The wait for a slot is not processing time.
+                start_time = time.time()
+
                 # Create temporary directory for processing
                 with tempfile.TemporaryDirectory(dir=self.temp_dir) as temp_process_dir:
                     
@@ -398,14 +409,15 @@ class StemSeparationService:
             logger.error("Demucs processing timed out")
             return {
                 'success': False,
-                'error': "Processing timed out (maximum 30 minutes)"
+                'error': f"Processing timed out (maximum {settings.STEM_SEPARATION_TIMEOUT} seconds)",
+                'status_code': 504
             }
         except StemProcessingError:
             return {
                 'success': False,
                 'error': "Stem separation failed. The server log has the details."
             }
-        except (SecurityError, InsufficientStorageError, OperationLimitError):
+        except (SecurityError, InsufficientStorageError, OperationLimitError, ClientDisconnectedError):
             # Re-raise so the API layer can return the right status code
             raise
         except Exception as e:
