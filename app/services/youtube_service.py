@@ -7,8 +7,9 @@ import uuid
 import logging
 import tempfile
 import shutil
+import time
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, Callable
 
 import yt_dlp
 from yt_dlp.utils import DownloadCancelled, DownloadError, ExtractorError
@@ -39,6 +40,26 @@ def build_cookie_opts() -> Dict[str, Any]:
 
 class DownloadLimitError(DownloadCancelled):
     """Raised when a video is over a configured limit. yt-dlp lets it pass."""
+
+
+class DownloadTimeoutError(DownloadCancelled):
+    """Raised when one job uses more than YOUTUBE_DOWNLOAD_TIMEOUT."""
+
+
+def deadline_check(seconds: float, started_at: Optional[float] = None) -> Callable[..., None]:
+    """Return a function that raises `seconds` after `started_at` (default: now).
+
+    The function is also a yt-dlp hook.
+
+    A worker thread cannot be cancelled, so the job must check the time itself.
+    """
+    deadline = (time.monotonic() if started_at is None else started_at) + seconds
+
+    def check(status: Optional[Dict[str, Any]] = None) -> None:
+        if time.monotonic() > deadline:
+            raise DownloadTimeoutError(f"The download took more than {seconds} seconds")
+
+    return check
 
 
 def check_video_limits(info: Dict[str, Any]) -> None:
@@ -86,7 +107,8 @@ class YouTubeService:
         url: str,
         audio_quality: int = 0,
         audio_format: str = "mp3",
-        extract_metadata: bool = True
+        extract_metadata: bool = True,
+        started_at: Optional[float] = None
     ) -> Dict[str, Any]:
         """
         Download audio from YouTube URL
@@ -96,11 +118,14 @@ class YouTubeService:
             audio_quality: Audio quality (0=best, 10=worst)
             audio_format: Output audio format
             extract_metadata: Whether to extract video metadata
+            started_at: time.monotonic() value when the request started. The
+                time limit includes the wait for a worker thread.
             
         Returns:
             Dictionary with download results
         """
         file_id = str(uuid.uuid4())
+        check_deadline = deadline_check(settings.YOUTUBE_DOWNLOAD_TIMEOUT, started_at)
         
         try:
             # Create temporary directory for this download
@@ -123,17 +148,27 @@ class YouTubeService:
                     'quiet': True,
                     'no_warnings': True,
                     'noplaylist': True,  # Download one video even if the URL has a list= parameter
-                    'socket_timeout': settings.YOUTUBE_DOWNLOAD_TIMEOUT,
+                    'socket_timeout': settings.YOUTUBE_SOCKET_TIMEOUT,
                     'fragment_retries': 3,
+                    # yt-dlp skips a failed fragment by default. The audio would have a gap.
+                    'skip_unavailable_fragments': False,
                     'retries': 3,
-                    'progress_hooks': [check_download_size],
+                    'progress_hooks': [check_download_size, check_deadline],
+                    'postprocessor_hooks': [check_deadline],
+                    # A stalled download calls no progress hook. yt-dlp calls these before a retry.
+                    'retry_sleep_functions': {
+                        kind: (lambda n: check_deadline())
+                        for kind in ('http', 'fragment', 'file_access', 'extractor')
+                    },
                 }
 
                 ydl_opts.update(build_cookie_opts())
                 
                 # Extract one time. Check the limits before the download starts.
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                    check_deadline()
                     info = ydl.extract_info(url, download=False)
+                    check_deadline()
                     check_video_limits(info)
                     metadata = None
                     if extract_metadata:
@@ -148,6 +183,9 @@ class YouTubeService:
                 if not downloaded_file:
                     raise FileNotFoundError("Downloaded file not found")
                 
+                # After the time limit no client waits for the file. Do not store it.
+                check_deadline()
+
                 # Move to output directory with proper filename
                 # The stored name starts with file_id so the download route can find it.
                 final_filename = self._generate_filename(metadata, file_id, audio_format)
@@ -174,6 +212,8 @@ class YouTubeService:
                     'metadata': metadata
                 }
                 
+        except DownloadTimeoutError as e:
+            return self._timeout_result(e)
         except DownloadLimitError as e:
             logger.warning(f"Download refused: {e}")
             return {
@@ -183,6 +223,10 @@ class YouTubeService:
             }
         except DownloadError as e:
             logger.error(f"yt-dlp download error: {e}")
+            try:
+                check_deadline()  # the last attempt can fail after the time limit
+            except DownloadTimeoutError as timeout:
+                return self._timeout_result(timeout)
             return {
                 'success': False,
                 'error': public_error(e)
@@ -194,6 +238,15 @@ class YouTubeService:
                 'error': "Download failed. The server log has the details."
             }
     
+    @staticmethod
+    def _timeout_result(error: DownloadTimeoutError) -> Dict[str, Any]:
+        logger.warning(f"Download stopped: {error}")
+        return {
+            'success': False,
+            'error': str(error),
+            'status_code': 504
+        }
+
     def _extract_metadata(self, info: Dict[str, Any]) -> VideoMetadata:
         """Extract metadata from yt-dlp info"""
         return VideoMetadata(
