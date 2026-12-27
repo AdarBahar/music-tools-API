@@ -94,10 +94,10 @@ A validation error (HTTP 422) returns a list in `detail`. Each item has `loc`, `
 | 401 | API key missing or invalid | Routes that need a key |
 | 404 | File not found | Download routes |
 | 413 | Request body too large. The limit for an upload is `MAX_FILE_SIZE_MB` plus 1 MB for the form data. The limit for a JSON body is 64 KB. | `POST` routes with a body |
-| 422 | Invalid request body: URL on another host, unsupported `audio_format`, `audio_quality` outside 0 to 10. Also a live stream, or a video over `MAX_VIDEO_DURATION_MINUTES` or `MAX_DOWNLOAD_SIZE_MB`. | `POST /api/v1/youtube-to-mp3` |
+| 422 | Invalid request body: URL on another host, unsupported `audio_format`, `audio_quality` outside 0 to 10. Also a stream that is live now, or a video over `MAX_VIDEO_DURATION_MINUTES` or `MAX_DOWNLOAD_SIZE_MB`. | `POST /api/v1/youtube-to-mp3` |
 | 429 | Rate limit exceeded | Routes with a limit |
 | 500 | Internal error or separation failed | Any route |
-| 502 | Download failed | `POST /api/v1/youtube-to-mp3` |
+| 502 | Download failed, or a stream that has not started | `POST /api/v1/youtube-to-mp3` |
 | 503 | Server busy or low memory. The response has the header `Retry-After: 30`. | `POST /api/v1/separate-stems` |
 | 504 | Request time limit reached | Any route |
 | 507 | Disk full | `POST /api/v1/separate-stems` |
@@ -148,7 +148,7 @@ A URL with a `list=` parameter downloads one video. It does not download the pla
 
 The URL must point to one video: `/watch?v=<id>`, `/shorts/<id>`, `/live/<id>`, `/embed/<id>`, `/v/<id>`, or `youtu.be/<id>`. A playlist, channel, or search page returns 400.
 
-A live stream, a video longer than `MAX_VIDEO_DURATION_MINUTES` (default 180), or a download larger than `MAX_DOWNLOAD_SIZE_MB` (default 500) returns 422 with an `error` text.
+A stream that is live now, a video longer than `MAX_VIDEO_DURATION_MINUTES` (default 180), or a download larger than `MAX_DOWNLOAD_SIZE_MB` (default 500) returns 422 with an `error` text. A stream that has not started has no audio yet and returns 502.
 
 **Example:**
 

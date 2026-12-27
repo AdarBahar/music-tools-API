@@ -61,6 +61,14 @@ def test_video_over_a_limit_gives_422(client, auth, fake_youtube, info, text, me
     assert text in r.json()["error"]
 
 
+def test_upcoming_stream_gives_502_with_the_reason(client, auth, fake_youtube):
+    """yt-dlp raises before the limit check, because the stream has no formats."""
+    fake_youtube.error = ExtractorError("This live event will begin in 2 hours.", expected=True)
+    r = _convert(client, auth)
+    assert r.status_code == 502
+    assert r.json()["error"] == "Download failed: This live event will begin in 2 hours."
+
+
 def test_size_limit_counts_announced_and_received_bytes(monkeypatch):
     monkeypatch.setattr(settings, "MAX_DOWNLOAD_SIZE_MB", 1)
     youtube_service.check_download_size({"total_bytes": 1024 * 1024})

@@ -12,9 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **BREAKING**: Nginx no longer serves the output directory at `/downloads/`. That path did not check the API key. Use the `/api/v1/download/` routes.
 - The API checks the key, the rate limit and the body size before it reads the request body. A body that is too large returns 413. A rejected request with a valid key also counts for the rate limit.
 - **BREAKING**: A YouTube URL must point to one video. Playlist, channel and search pages return 400.
-- **BREAKING**: A live stream, a video longer than `MAX_VIDEO_DURATION_MINUTES` (default 180) or a download larger than `MAX_DOWNLOAD_SIZE_MB` (default 500) returns 422.
+- **BREAKING**: A stream that is live now, a video longer than `MAX_VIDEO_DURATION_MINUTES` (default 180) or a download larger than `MAX_DOWNLOAD_SIZE_MB` (default 500) returns 422.
 - **BREAKING**: `GET /api/v1/youtube-info` has a limit of 20 requests per minute. Each item in `audio_formats` has seven fields. It no longer has the media URL and the request headers.
-- Error responses no longer contain exception text with server paths.
+- The errors of the YouTube, stem, `/api/v1/cleanup`, `/api/v1/stats` and `/metrics` routes no longer contain exception text with server paths.
 
 ### Fixed
 - A YouTube conversion reads the video information one time. It did this two times before.
