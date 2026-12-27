@@ -1,7 +1,7 @@
 """The limit for heavy operations: wait for a slot, then refuse."""
 
 import asyncio
-import random
+import itertools
 import re
 import threading
 import time
@@ -102,28 +102,42 @@ def test_nginx_waits_longer_than_the_api():
 def test_cancellation_at_the_end_of_the_wait_does_not_lock_the_limiter(monkeypatch):
     """asyncio.wait_for can keep the lock in this case before Python 3.12."""
     monkeypatch.setattr(settings, "OPERATION_WAIT_SECONDS", 0.01)
-    rng = random.Random(1)
 
-    async def job(limiter, seconds):
-        try:
-            await _job(limiter, [], "job", seconds)
-        except OperationLimitError:
-            pass
+    async def limiter_is_free_after(steps, victim, release):
+        """Cancel one of three waiting jobs, `steps` loop steps after the wait ends."""
+        limiter, loop, finish = ConcurrentOperationLimiter(), asyncio.get_running_loop(), asyncio.Event()
 
-    async def one_round():
-        limiter = ConcurrentOperationLimiter()
-        tasks = [asyncio.create_task(job(limiter, rng.random() * 0.02)) for _ in range(6)]
-        for task in tasks[1:]:
-            # Cancel at almost the same time as the end of the wait.
-            asyncio.get_running_loop().call_later(0.0095 + rng.random() * 0.0015, task.cancel)
-        _, pending = await asyncio.wait(tasks, timeout=2)
-        return not pending and limiter.active_operations == 0 and not limiter.slot_released.locked()
+        async def active_job():
+            async with limiter.acquire_operation_slot("active", 0):
+                await finish.wait()
+
+        def cancel(steps_left):
+            if steps_left:
+                loop.call_soon(cancel, steps_left - 1)
+            else:
+                waiting[victim].cancel()
+
+        active = asyncio.create_task(active_job())
+        await asyncio.sleep(0)
+        waiting = [asyncio.create_task(_job(limiter, [], "waiting", 0)) for _ in range(3)]
+        for _ in range(10):  # all three jobs wait for the slot now
+            await asyncio.sleep(0)
+        if release:
+            loop.call_later(0.001, finish.set)
+        loop.call_later(0.012, cancel, steps)
+        # Block the loop until all timers are due. They then run in a fixed order,
+        # also on a busy computer.
+        time.sleep(0.015)
+        _, pending = await asyncio.wait(waiting, timeout=1)
+        finish.set()
+        _, active_pending = await asyncio.wait([active], timeout=1)
+        return not (pending or active_pending or limiter.active_operations
+                    or limiter.slot_released.locked())
 
     async def run():
-        # Separate limiters, so the rounds can run in small groups.
-        for _ in range(20):
-            if not all(await asyncio.gather(*(one_round() for _ in range(5)))):
-                results.append("locked")
+        for case in itertools.product(range(6), range(3), (False, True)):
+            if not await limiter_is_free_after(*case):
+                results.append(f"locked: steps, victim, release = {case}")
                 return
         results.append("ok")
 
@@ -132,5 +146,5 @@ def test_cancellation_at_the_end_of_the_wait_does_not_lock_the_limiter(monkeypat
     results = []
     thread = threading.Thread(target=lambda: asyncio.run(run()), daemon=True)
     thread.start()
-    thread.join(20)
+    thread.join(30)
     assert results == ["ok"]
