@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Optional, Dict, Any
 
 import yt_dlp
-from yt_dlp.utils import DownloadError
+from yt_dlp.utils import DownloadCancelled, DownloadError, ExtractorError
 
 from app.core.config import settings
 from app.core.filenames import truncate_utf8
@@ -35,6 +35,43 @@ def build_cookie_opts() -> Dict[str, Any]:
     if settings.YOUTUBE_COOKIES_FROM_BROWSER:
         return {'cookiesfrombrowser': (settings.YOUTUBE_COOKIES_FROM_BROWSER, None)}
     return {}
+
+
+class DownloadLimitError(DownloadCancelled):
+    """Raised when a video is over a configured limit. yt-dlp lets it pass."""
+
+
+def check_video_limits(info: Dict[str, Any]) -> None:
+    """Refuse playlists, live streams and long videos before the download."""
+    if info.get('_type', 'video') != 'video' or 'entries' in info:
+        raise DownloadLimitError("The URL must point to one video")
+    # yt-dlp usually raises an error for an upcoming stream, because it has no
+    # formats yet. The route then returns 502 with the start time from yt-dlp.
+    if info.get('is_live') or info.get('live_status') in ('is_live', 'is_upcoming'):
+        raise DownloadLimitError("Live streams are not supported")
+    max_minutes = settings.MAX_VIDEO_DURATION_MINUTES
+    if max_minutes and (info.get('duration') or 0) > max_minutes * 60:
+        raise DownloadLimitError(f"The video is too long. Maximum: {max_minutes} minutes")
+
+
+def check_download_size(status: Dict[str, Any]) -> None:
+    """yt-dlp progress hook: stop a download that is over the size limit."""
+    max_mb = settings.MAX_DOWNLOAD_SIZE_MB
+    size = max(status.get('total_bytes') or 0, status.get('downloaded_bytes') or 0)
+    if max_mb and size > max_mb * 1024 * 1024:
+        raise DownloadLimitError(f"The download is too large. Maximum: {max_mb} MB")
+
+
+def public_error(error: DownloadError) -> str:
+    """Return error text that is safe for the client.
+
+    yt-dlp marks the normal errors (private video, removed video) as expected.
+    Other errors can contain server paths and stay in the log.
+    """
+    source = error.__context__
+    if isinstance(source, ExtractorError) and source.expected and source.cause is None:
+        return f"Download failed: {source.orig_msg}"
+    return "Download failed. The server log has the details."
 
 
 class YouTubeService:
@@ -89,26 +126,22 @@ class YouTubeService:
                     'socket_timeout': settings.YOUTUBE_DOWNLOAD_TIMEOUT,
                     'fragment_retries': 3,
                     'retries': 3,
+                    'progress_hooks': [check_download_size],
                 }
 
                 ydl_opts.update(build_cookie_opts())
                 
-                # Extract info first if metadata is requested
-                metadata = None
-                if extract_metadata:
-                    try:
-                        metadata_opts = {'quiet': True, 'noplaylist': True}
-                        metadata_opts.update(build_cookie_opts())
-
-                        with yt_dlp.YoutubeDL(metadata_opts) as ydl:
-                            info = ydl.extract_info(url, download=False)
-                            metadata = self._extract_metadata(info)
-                    except Exception as e:
-                        logger.warning(f"Failed to extract metadata: {e}")
-                
-                # Download the audio
+                # Extract one time. Check the limits before the download starts.
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                    ydl.download([url])
+                    info = ydl.extract_info(url, download=False)
+                    check_video_limits(info)
+                    metadata = None
+                    if extract_metadata:
+                        try:
+                            metadata = self._extract_metadata(info)
+                        except ValueError as e:  # an unusual field must not stop the download
+                            logger.warning(f"Failed to read metadata: {e}")
+                    ydl.process_ie_result(info, download=True)
                 
                 # Find the downloaded file
                 downloaded_file = self._find_downloaded_file(temp_download_dir, file_id)
@@ -141,17 +174,24 @@ class YouTubeService:
                     'metadata': metadata
                 }
                 
+        except DownloadLimitError as e:
+            logger.warning(f"Download refused: {e}")
+            return {
+                'success': False,
+                'error': str(e),
+                'status_code': 422
+            }
         except DownloadError as e:
             logger.error(f"yt-dlp download error: {e}")
             return {
                 'success': False,
-                'error': f"Download failed: {str(e)}"
+                'error': public_error(e)
             }
         except Exception as e:
             logger.error(f"Unexpected error during download: {e}")
             return {
                 'success': False,
-                'error': f"Unexpected error: {str(e)}"
+                'error': "Download failed. The server log has the details."
             }
     
     def _extract_metadata(self, info: Dict[str, Any]) -> VideoMetadata:

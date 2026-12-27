@@ -43,6 +43,7 @@ A healthy service returns HTTP 200 and `"status": "healthy"`. HTTP 503 means tha
 
 Notes:
 
+- Ports 8001 (API) and 6380 (Redis) accept connections from the same machine only. To open the API to the network, set `API_BIND_ADDRESS=0.0.0.0` in `.env` and turn on API keys.
 - Compose maps host port 8001 to container port 8000. To use another host port, change the `ports` value in `docker-compose.yml`.
 - Compose sets `REDIS_URL` for the API container. Do not change `REDIS_URL` in `.env` for Docker.
 - The Compose file sets `DEBUG=false`. The Swagger UI and ReDoc pages are available only when `DEBUG=true`. See [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
@@ -132,10 +133,10 @@ Rate limits apply per client IP address. The default values are:
 |-------|-------|
 | `POST /api/v1/youtube-to-mp3` | 3 per minute |
 | `POST /api/v1/separate-stems` | 3 per minute |
-| File downloads | 20 per minute |
+| File downloads, `GET /api/v1/youtube-info` | 20 per minute |
 | Info routes (models, stats, download info, health) | 60 per minute |
 
-`GET /api/v1/youtube-info` has no rate limit. The API uses the address of the direct client, unless the client connects through a proxy in `TRUSTED_PROXIES`.
+The API uses the address of the direct client, unless the client connects through a proxy in `TRUSTED_PROXIES`.
 
 ### Main settings
 
@@ -145,6 +146,8 @@ The table lists the most common settings. The file `.env.example` lists all sett
 |---------|---------|---------|
 | `DEBUG` | `false` | Enable the Swagger UI, ReDoc, and reload |
 | `MAX_FILE_SIZE_MB` | `100` | Upload size limit |
+| `MAX_VIDEO_DURATION_MINUTES` | `180` | Longest YouTube video. `0` means no limit |
+| `MAX_DOWNLOAD_SIZE_MB` | `500` | Largest YouTube download. `0` means no limit |
 | `FILE_RETENTION_HOURS` | `48` | How long output files stay on disk |
 | `CLEANUP_INTERVAL_HOURS` | `24` | How often the cleanup job runs |
 | `DEFAULT_AUDIO_QUALITY` | `0` | Default YouTube audio quality |

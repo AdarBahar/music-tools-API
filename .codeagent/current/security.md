@@ -24,8 +24,8 @@
 ## Network Security
 
 - **Container Isolation**: Docker network with a fixed address for Nginx (`172.28.0.10`)
-- **Port Exposure**: The Compose file publishes the API on host port 8001 and Redis on host port 6380. The production profile also publishes ports 80 and 443 for Nginx.
-- **Redis**: Published on host port 6380 in `docker-compose.yml`. Restrict this port with a firewall on a public server.
+- **Port Exposure**: The Compose file publishes the API on host port 8001 and Redis on host port 6380, on `127.0.0.1` only. `API_BIND_ADDRESS` changes the API address. The production profile also publishes ports 80 and 443 for Nginx.
+- **Redis**: Published on `127.0.0.1:6380` in `docker-compose.yml`. It has no password, so do not publish it on another address.
 - **CORS**: Configured in FastAPI middleware (`ALLOWED_ORIGINS`)
 - **Trusted Proxies**: Only addresses in `TRUSTED_PROXIES` may set `X-Forwarded-For`
 
@@ -46,10 +46,9 @@ Sensitive configuration via environment variables:
 
 ## Known Security TODOs
 
-1. **Public exposure of Redis**: Compose publishes port 6380. Consider removing the port mapping.
-2. **Input Validation**: Enhanced URL and file validation
-3. **HTTPS**: SSL/TLS configuration for production (see `DEPLOYMENT.md`)
-4. **Monitoring**: Security event logging and monitoring
+1. **Input Validation**: Enhanced URL and file validation
+2. **HTTPS**: SSL/TLS configuration for production (see `DEPLOYMENT.md`)
+3. **Monitoring**: Security event logging and monitoring
 
 ## Threat Considerations
 
