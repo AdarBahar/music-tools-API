@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The errors of the YouTube, stem, `/api/v1/cleanup`, `/api/v1/stats` and `/metrics` routes no longer contain exception text with server paths.
 
 ### Fixed
+- A YouTube download stops after `YOUTUBE_DOWNLOAD_TIMEOUT` seconds and returns 504. Before, it continued after the 504 and stored a file that no client knew. The new setting `YOUTUBE_SOCKET_TIMEOUT` (default 30) limits one network operation.
 - `POST /api/v1/cleanup` and `GET /api/v1/stats` no longer stop other requests while they read the disk.
 - The `api_active_operations` metric is correct when two or more operations run. `api_errors_total` also counts downloads and separations that fail.
 - Memory use no longer grows with each upload.

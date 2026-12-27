@@ -4,6 +4,7 @@ import http.server
 import io
 import shutil
 import threading
+import time
 import wave
 
 import pytest
@@ -172,3 +173,57 @@ def test_download_over_the_size_limit_gives_422(client, auth, fake_youtube, medi
 
 def _tiny_limit(status):
     raise youtube_service.DownloadLimitError("The download is too large.")
+
+
+@pytest.fixture
+def slow_media_url():
+    """A local server that sends a small file for about 4 seconds."""
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Length", str(80 * 1024))
+            self.end_headers()
+            try:
+                for _ in range(80):
+                    self.wfile.write(b"\x00" * 1024)
+                    time.sleep(0.05)
+            except OSError:
+                pass  # the client stopped
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}/a.mp3"
+    server.shutdown()
+    server.server_close()
+
+
+def test_slow_download_stops_at_the_time_limit(client, auth, fake_youtube, slow_media_url,
+                                               out_dir, monkeypatch):
+    monkeypatch.setattr(settings, "YOUTUBE_DOWNLOAD_TIMEOUT", 1)
+    fake_youtube.info = {"url": slow_media_url}
+    before = set(out_dir.iterdir())
+    start = time.monotonic()
+    r = _convert(client, auth)
+    assert time.monotonic() - start < 3
+    assert r.status_code == 504
+    assert r.json()["success"] is False and "1 seconds" in r.json()["error"]
+    assert set(out_dir.iterdir()) == before
+    assert not list(settings.TEMP_DIR.iterdir())
+
+
+def test_file_that_is_ready_too_late_is_not_stored(client, auth, fake_youtube, out_dir, monkeypatch):
+    def late(self, info, download=True, extra_info=None):
+        name = next(settings.TEMP_DIR.iterdir()) / (self.params["outtmpl"]["default"].split("/")[-1][:36] + ".mp3")
+        name.write_bytes(b"x")
+        time.sleep(1.1)
+
+    monkeypatch.setattr(settings, "YOUTUBE_DOWNLOAD_TIMEOUT", 1)
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "process_ie_result", late)
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "extract_info",
+                        lambda self, url, download=True: {"title": "t"})
+    before = set(out_dir.iterdir())
+    assert _convert(client, auth).status_code == 504
+    assert set(out_dir.iterdir()) == before

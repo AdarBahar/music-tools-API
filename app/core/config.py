@@ -97,7 +97,8 @@ class Settings(BaseSettings):
     
     # Request Timeout Settings (in seconds)
     API_REQUEST_TIMEOUT: int = 120  # 2 minutes for regular API requests
-    YOUTUBE_DOWNLOAD_TIMEOUT: int = 600  # 10 minutes for YouTube downloads
+    YOUTUBE_DOWNLOAD_TIMEOUT: int = 600  # 10 minutes for one YouTube download, in total
+    YOUTUBE_SOCKET_TIMEOUT: int = 30  # Longest wait for one network operation of yt-dlp
     STEM_SEPARATION_TIMEOUT: int = 1800  # 30 minutes for stem separation
     FILE_UPLOAD_TIMEOUT: int = 300  # 5 minutes for file uploads
     

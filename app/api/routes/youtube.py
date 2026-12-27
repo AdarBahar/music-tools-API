@@ -146,6 +146,7 @@ async def youtube_to_mp3(
         
         if not result['success']:
             # 502: the upstream download failed. 422: the video is over a limit.
+            # 504: the download took too long.
             # Keep the same body shape as a success.
             return JSONResponse(
                 status_code=result.get('status_code', 502),
@@ -207,7 +208,7 @@ async def get_youtube_info(request: Request, url: str):
         import yt_dlp
         from app.services.youtube_service import build_cookie_opts
 
-        opts = {'quiet': True, 'noplaylist': True}
+        opts = {'quiet': True, 'noplaylist': True, 'socket_timeout': settings.YOUTUBE_SOCKET_TIMEOUT}
         opts.update(build_cookie_opts())
 
         def _extract():
