@@ -164,17 +164,26 @@ def update_memory_metrics(force: bool = False):
 
 
 class MetricsContext:
-    """Context manager for tracking operation metrics"""
+    """Context manager for tracking operation metrics
+
+    With wait_for_start=True the operation is not active until start() is called.
+    Use it for an operation that can wait or be refused first.
+    """
     
-    def __init__(self, operation_type: str):
+    def __init__(self, operation_type: str, wait_for_start: bool = False):
         self.operation_type = operation_type
+        self.wait_for_start = wait_for_start
         self.start_time = None
     
     def __enter__(self):
-        self.start_time = time.time()
-        # Increment active operations
-        change_active_operations(self.operation_type, 1)
+        if not self.wait_for_start:
+            self.start()
         return self
+    
+    def start(self):
+        """Count the operation as active and start its duration"""
+        self.start_time = time.time()
+        change_active_operations(self.operation_type, 1)
     
     def record_failure(self):
         """Count an operation that failed without an exception"""
@@ -184,9 +193,7 @@ class MetricsContext:
         if self.start_time:
             duration = time.time() - self.start_time
             record_processing_time(self.operation_type, duration)
-        
-        # Decrement active operations
-        change_active_operations(self.operation_type, -1)
+            change_active_operations(self.operation_type, -1)
         
         # Record error if exception occurred
         if exc_type:

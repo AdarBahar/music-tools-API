@@ -5,6 +5,7 @@ Memory management utilities for audio processing operations
 import os
 import gc
 import psutil
+import anyio
 import asyncio
 import threading
 import time
@@ -229,12 +230,9 @@ class ConcurrentOperationLimiter:
             # Check concurrent operation limit
             if not slot_is_free():
                 logger.info(f"Operation {operation_name} waits for a free slot")
-                try:
-                    await asyncio.wait_for(
-                        self.slot_released.wait_for(slot_is_free), settings.OPERATION_WAIT_SECONDS
-                    )
-                except asyncio.TimeoutError:
-                    pass
+                # Not asyncio.wait_for: before Python 3.12 it can keep the lock after a cancellation.
+                with anyio.move_on_after(settings.OPERATION_WAIT_SECONDS):
+                    await self.slot_released.wait_for(slot_is_free)
             if not slot_is_free():
                 raise OperationLimitError(f"Maximum concurrent operations reached: {self.active_operations}/{settings.MAX_CONCURRENT_OPERATIONS}")
             

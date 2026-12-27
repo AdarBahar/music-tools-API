@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     MEMORY_LIMIT_MB: int = 2048  # 2GB memory limit for processing
     MEMORY_WARNING_THRESHOLD_MB: int = 1536  # Warning at 1.5GB
     # Stem separations at the same time. Each one loads torch and the model, and uses all CPU cores.
-    MAX_CONCURRENT_OPERATIONS: int = 1
+    MAX_CONCURRENT_OPERATIONS: int = 1  # In each API process
     OPERATION_WAIT_SECONDS: int = 30  # How long a request waits for a free slot before a 503
     STREAMING_CHUNK_SIZE: int = 8192  # 8KB chunks for streaming uploads
     PROCESS_MEMORY_LIMIT_MB: int = 4096  # 4GB limit for subprocess operations

@@ -6,6 +6,7 @@ import os
 import logging
 import tempfile
 from typing import Optional, List
+import anyio
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends, Request
 from fastapi.responses import JSONResponse
 
@@ -13,7 +14,9 @@ from app.core.config import settings
 from app.core.rate_limit import limit
 from app.core.request_guard import guarded_route, upload_body_limit
 from app.models.responses import StemSeparationResponse, StemFiles
-from app.services.stem_service import StemSeparationService, SecurityError, InsufficientStorageError
+from app.services.stem_service import (
+    StemSeparationService, SecurityError, InsufficientStorageError, ClientDisconnectedError
+)
 from app.core.auth import verify_api_key
 from app.core.cleanup import temp_file_manager, cleanup_file
 from app.core.memory_management import (
@@ -26,6 +29,16 @@ from app.core.upload_validation import upload_validator
 logger = logging.getLogger("uvicorn.error")
 # The guard checks the key, the rate limit and the size before the body is read.
 router = APIRouter(route_class=guarded_route(upload_body_limit))
+
+
+async def _client_left(request: Request) -> bool:
+    """Return True if the client disconnected. Call it after the body is read."""
+    # request.is_disconnected() does not see the disconnect behind the HTTP middleware.
+    with anyio.move_on_after(0.1):
+        while (await request.receive())["type"] != "http.disconnect":
+            pass
+        return True
+    return False
 
 
 @router.post(
@@ -107,13 +120,19 @@ async def separate_stems(
                 stem_service = StemSeparationService()
                 
                 # Track processing time with metrics
-                with MetricsContext("stem_separation") as metrics:
+                with MetricsContext("stem_separation", wait_for_start=True) as metrics:
+                    async def before_start():
+                        if await _client_left(request):
+                            raise ClientDisconnectedError()
+                        metrics.start()
+
                     result = await stem_service.separate_stems(
                         audio_file_path=managed_temp_path,
                         model=model,
                         output_format=output_format,
                         stems=requested_stems,
-                        original_filename=file.filename
+                        original_filename=file.filename,
+                        before_start=before_start
                     )
                     if not result['success']:
                         metrics.record_failure()
@@ -151,6 +170,9 @@ async def separate_stems(
                     status_code=400,
                     detail="Invalid request parameters"
                 )
+            except ClientDisconnectedError:
+                logger.info("The client left before the separation started")
+                raise HTTPException(status_code=499, detail="Client closed the request")
             except InsufficientStorageError:
                 raise HTTPException(
                     status_code=507,

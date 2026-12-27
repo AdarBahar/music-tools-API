@@ -218,6 +218,7 @@ Inside Docker, Compose sets `REDIS_URL` to `redis://redis:6379/0`. Keep that val
 ### Busy servers
 
 - Increase the number of Gunicorn workers with `-w`. Each worker keeps its own memory-based rate limit state when Redis is not available.
+- `MAX_CONCURRENT_OPERATIONS` applies to each worker. Four workers with the value 1 can run four stem separations at the same time. Make sure that the server has enough memory for this.
 - Set `MAX_FILE_SIZE_MB` to a higher value only when the server has enough disk space.
 - Lower `FILE_RETENTION_HOURS` to free disk space sooner.
 
