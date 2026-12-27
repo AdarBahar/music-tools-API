@@ -149,6 +149,8 @@ The table lists the most common settings. The file `.env.example` lists all sett
 | `MAX_VIDEO_DURATION_MINUTES` | `180` | Longest YouTube video. `0` means no limit |
 | `MAX_DOWNLOAD_SIZE_MB` | `500` | Largest YouTube download. `0` means no limit |
 | `FILE_RETENTION_HOURS` | `48` | How long output files stay on disk |
+| `MAX_CONCURRENT_OPERATIONS` | `1` | Stem separations at the same time |
+| `OPERATION_WAIT_SECONDS` | `30` | How long a stem request waits for a free slot before a 503 |
 | `CLEANUP_INTERVAL_HOURS` | `24` | How often the cleanup job runs |
 | `DEFAULT_AUDIO_QUALITY` | `0` | Default YouTube audio quality |
 | `DEFAULT_AUDIO_FORMAT` | `mp3` | Default YouTube audio format |

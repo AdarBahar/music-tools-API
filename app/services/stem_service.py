@@ -398,7 +398,8 @@ class StemSeparationService:
             logger.error("Demucs processing timed out")
             return {
                 'success': False,
-                'error': "Processing timed out (maximum 30 minutes)"
+                'error': f"Processing timed out (maximum {settings.STEM_SEPARATION_TIMEOUT} seconds)",
+                'status_code': 504
             }
         except StemProcessingError:
             return {

@@ -216,7 +216,9 @@ async def timeout_middleware(request: Request, call_next):
     # Determine timeout based on endpoint
     path = request.url.path
     if "/separate-stems" in path:
-        timeout = settings.STEM_SEPARATION_TIMEOUT
+        # The time limit of the service starts after the wait for a free slot.
+        timeout = (settings.STEM_SEPARATION_TIMEOUT + settings.OPERATION_WAIT_SECONDS
+                   + SERVICE_TIMEOUT_GRACE)
     elif "/youtube-to-mp3" in path or "/youtube-info" in path:
         # The service stops the job at the limit. Give it time to send its own 504.
         timeout = settings.YOUTUBE_DOWNLOAD_TIMEOUT + SERVICE_TIMEOUT_GRACE

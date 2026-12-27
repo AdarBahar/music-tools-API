@@ -1,0 +1,75 @@
+"""The limit for heavy operations: wait for a slot, then refuse."""
+
+import asyncio
+import time
+
+import pytest
+
+from app.core.config import Settings, settings
+from app.core.memory_management import ConcurrentOperationLimiter, OperationLimitError
+
+
+@pytest.fixture(autouse=True)
+def one_slot(monkeypatch):
+    monkeypatch.setattr(settings, "MAX_CONCURRENT_OPERATIONS", 1)
+    monkeypatch.setattr(settings, "OPERATION_WAIT_SECONDS", 2)
+
+
+async def _job(limiter, log, name, seconds):
+    async with limiter.acquire_operation_slot(name, 0):
+        log.append((name, limiter.active_operations))
+        await asyncio.sleep(seconds)
+
+
+def test_default_is_one_operation(monkeypatch):
+    monkeypatch.delenv("MAX_CONCURRENT_OPERATIONS", raising=False)
+    assert Settings(_env_file=None).MAX_CONCURRENT_OPERATIONS == 1
+
+
+def test_requests_wait_for_the_slot_and_never_overlap():
+    async def run():
+        limiter, log = ConcurrentOperationLimiter(), []
+        await asyncio.gather(*(_job(limiter, log, str(i), 0.05) for i in range(4)))
+        return limiter, log
+
+    limiter, log = asyncio.run(run())
+    assert sorted(name for name, _ in log) == ["0", "1", "2", "3"]
+    assert {active for _, active in log} == {1}
+    assert limiter.active_operations == 0
+
+
+def test_request_is_refused_after_the_wait(monkeypatch):
+    monkeypatch.setattr(settings, "OPERATION_WAIT_SECONDS", 0.2)
+
+    async def run():
+        limiter = ConcurrentOperationLimiter()
+        first = asyncio.create_task(_job(limiter, [], "first", 0.6))
+        await asyncio.sleep(0.05)
+        start = time.monotonic()
+        with pytest.raises(OperationLimitError):
+            await _job(limiter, [], "second", 0)
+        waited = time.monotonic() - start
+        await first
+        await _job(limiter, [], "third", 0)  # the slot is free again
+        return waited, limiter.active_operations
+
+    waited, active = asyncio.run(run())
+    assert 0.15 < waited < 0.5
+    assert active == 0
+
+
+def test_cancelled_wait_does_not_use_a_slot():
+    async def run():
+        limiter = ConcurrentOperationLimiter()
+        first = asyncio.create_task(_job(limiter, [], "first", 0.2))
+        await asyncio.sleep(0.05)
+        second = asyncio.create_task(_job(limiter, [], "second", 0))
+        await asyncio.sleep(0.05)
+        second.cancel()
+        await asyncio.gather(second, return_exceptions=True)
+        assert limiter.active_operations == 1
+        await first
+        await asyncio.wait_for(_job(limiter, [], "third", 0), 1)
+        return limiter.active_operations
+
+    assert asyncio.run(run()) == 0

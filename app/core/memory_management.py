@@ -207,21 +207,35 @@ class ConcurrentOperationLimiter:
     
     def __init__(self):
         self.active_operations = 0
-        self.operation_lock = asyncio.Lock()
+        self.slot_released = asyncio.Condition()
         self.memory_monitor = MemoryMonitor()
     
     @asynccontextmanager
     async def acquire_operation_slot(self, operation_name: str, estimated_memory_mb: int):
         """
         Acquire a slot for heavy operation with memory checking
+
+        Waits up to OPERATION_WAIT_SECONDS for a free slot, then raises
+        OperationLimitError.
         
         Args:
             operation_name: Name of the operation for logging
             estimated_memory_mb: Estimated memory usage
         """
-        async with self.operation_lock:
+        def slot_is_free():
+            return self.active_operations < settings.MAX_CONCURRENT_OPERATIONS
+
+        async with self.slot_released:
             # Check concurrent operation limit
-            if self.active_operations >= settings.MAX_CONCURRENT_OPERATIONS:
+            if not slot_is_free():
+                logger.info(f"Operation {operation_name} waits for a free slot")
+                try:
+                    await asyncio.wait_for(
+                        self.slot_released.wait_for(slot_is_free), settings.OPERATION_WAIT_SECONDS
+                    )
+                except asyncio.TimeoutError:
+                    pass
+            if not slot_is_free():
                 raise OperationLimitError(f"Maximum concurrent operations reached: {self.active_operations}/{settings.MAX_CONCURRENT_OPERATIONS}")
             
             # Check memory availability
@@ -234,8 +248,9 @@ class ConcurrentOperationLimiter:
         try:
             yield
         finally:
-            async with self.operation_lock:
+            async with self.slot_released:
                 self.active_operations -= 1
+                self.slot_released.notify_all()
                 logger.info(f"Completed operation {operation_name} ({self.active_operations}/{settings.MAX_CONCURRENT_OPERATIONS} active)")
                 
                 # Force cleanup after heavy operation
