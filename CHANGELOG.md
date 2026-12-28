@@ -62,6 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **BREAKING**: The API needs Python 3.12 or later. The Docker image uses Python 3.12.
 - The Docker image installs the locked versions and the CPU build of torch. Set `TORCH_VARIANT=gpu` for the CUDA build.
 - Docker Compose keeps the Demucs models and the temporary files in the volumes `model_cache` and `temp_data`. A new container does not download the models again.
+- The `redis` package must be version 5.0.1 or later.
 - The timeout and the metrics no longer add a task and a stream to each request.
 - The stems of one job are converted at the same time, not one after the other.
 - An upload is copied in 1 MB chunks in a worker thread. The default of `STREAMING_CHUNK_SIZE` is 1048576. It was 8192.

@@ -122,7 +122,7 @@ def test_metric_labels_are_route_templates(client, auth):
     assert _count("unmatched", "404") == before + 1
 
 
-def test_an_unhandled_error_is_one_500_in_the_metrics(caplog):
+def test_an_unhandled_error_is_one_500_in_the_metrics(client):
     app = FastAPI()
     app.add_middleware(ObservabilityMiddleware)
 
