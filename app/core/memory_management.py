@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import Optional, Dict, Any, AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from concurrent.futures import ThreadPoolExecutor
 import resource
 
 from .config import settings
@@ -122,23 +121,19 @@ class StreamingFileHandler:
         suffix = Path(upload_file.filename or "audio").suffix or ".tmp"
         temp_fd, temp_path = tempfile.mkstemp(suffix=suffix, dir=settings.TEMP_DIR)
         
-        try:
+        def _copy() -> int:
             total_size = 0
-            
             with os.fdopen(temp_fd, 'wb') as temp_file:
-                # Stream file contents in chunks
-                while True:
-                    chunk = await upload_file.read(chunk_size)
-                    if not chunk:
-                        break
-                    
-                    temp_file.write(chunk)
+                while chunk := upload_file.file.read(chunk_size):
                     total_size += len(chunk)
-                    
-                    # Check file size limit
                     if total_size > settings.MAX_FILE_SIZE_BYTES:
                         raise ValueError(f"File size exceeds limit: {total_size} > {settings.MAX_FILE_SIZE_BYTES}")
-            
+                    temp_file.write(chunk)
+            return total_size
+
+        try:
+            # One worker thread does the full copy. The reads and writes block.
+            total_size = await asyncio.to_thread(_copy)
             logger.info(f"Streamed upload to temporary file: {temp_path} ({total_size} bytes)")
             return Path(temp_path)
             
@@ -269,7 +264,7 @@ class MemoryEfficientProcessor:
             chunk_size: Size of chunks to copy
         """
         if chunk_size is None:
-            chunk_size = settings.STREAMING_CHUNK_SIZE * 128  # Larger chunks for file copy
+            chunk_size = settings.STREAMING_CHUNK_SIZE
         
         dst_path.parent.mkdir(parents=True, exist_ok=True)
         
@@ -281,10 +276,8 @@ class MemoryEfficientProcessor:
                         break
                     dst.write(chunk)
         
-        # Run in thread pool to avoid blocking event loop
-        loop = asyncio.get_event_loop()
-        with ThreadPoolExecutor(max_workers=1) as executor:
-            await loop.run_in_executor(executor, _copy)
+        # Run in a worker thread to avoid blocking the event loop
+        await asyncio.to_thread(_copy)
     
     @staticmethod
     def estimate_processing_memory(file_size_bytes: int, operation_type: str) -> int:

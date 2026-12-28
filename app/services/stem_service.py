@@ -478,9 +478,10 @@ class StemSeparationService:
                     available_stems[stem_name] = os.path.join(stems_dir, filename)
             
             # Process requested stems (or all if none specified)
-            stems_to_process = requested_stems if requested_stems else list(available_stems.keys())
-            
-            for stem_name in stems_to_process:
+            # A stem that is in the request two times must not be written two times at once.
+            stems_to_process = list(dict.fromkeys(requested_stems or available_stems))
+
+            async def store(stem_name: str) -> None:
                 if stem_name not in available_stems:
                     raise StemProcessingError(f"Demucs did not create the stem {stem_name}")
                 input_file = available_stems[stem_name]
@@ -512,7 +513,14 @@ class StemSeparationService:
                 
                 stem_files[stem_name] = str(output_file)
                 logger.info(f"Processed stem: {stem_name} -> {output_filename}")
-            
+
+            # Wait for all stems, also after an error. A conversion that still runs
+            # would write into the job directory after its removal.
+            results = await asyncio.gather(*map(store, stems_to_process), return_exceptions=True)
+            for result in results:
+                if isinstance(result, BaseException):
+                    raise result
+
             return stem_files
             
         except Exception as e:
@@ -553,7 +561,7 @@ class StemSeparationService:
                 return False
             
             # Build command with validated parameters only
-            cmd = ["ffmpeg", "-i", str(validated_input), "-y"]  # -y to overwrite
+            cmd = ["ffmpeg", "-nostdin", "-i", str(validated_input), "-y"]  # -y to overwrite
             
             # Add format-specific options (whitelist approach)
             if validated_format == "mp3":
@@ -570,10 +578,6 @@ class StemSeparationService:
             cmd.append(str(validated_output))
             
             logger.debug(f"Running FFmpeg conversion: {validated_format} (paths hidden for security)")
-            
-            # Run async to avoid blocking
-            import asyncio
-            from concurrent.futures import ThreadPoolExecutor
             
             def _run_ffmpeg():
                 process = subprocess.Popen(
@@ -594,10 +598,7 @@ class StemSeparationService:
                     process.wait()
                     return 1, "Conversion timed out"
             
-            # Run in thread pool
-            loop = asyncio.get_event_loop()
-            with ThreadPoolExecutor(max_workers=1) as executor:
-                returncode, stderr = await loop.run_in_executor(executor, _run_ffmpeg)
+            returncode, stderr = await asyncio.to_thread(_run_ffmpeg)
             
             if returncode != 0:
                 logger.error(f"FFmpeg conversion failed for {validated_format}: {stderr}")
