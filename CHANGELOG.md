@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A stem separation returns 500 when one of the requested stems fails. It returned a success without that stem before. The partial files are removed.
 
 ### Changed
+- The stems of one job are converted at the same time, not one after the other.
+- An upload is copied in 1 MB chunks in a worker thread. The default of `STREAMING_CHUNK_SIZE` is 1048576. It was 8192.
 - **BREAKING**: The default of `MAX_CONCURRENT_OPERATIONS` is 1 in each API process. It was 3. Set it in `.env` to run more stem separations at the same time.
 - A stem request waits up to `OPERATION_WAIT_SECONDS` (default 30) for a free slot. Before, it returned 503 immediately. The wait is not part of `processing_time_seconds` or the metrics of active operations and processing time. If the client disconnects during the wait, the separation does not start. The checks of the free disk space run after the wait.
 - A stem separation that reaches `STEM_SEPARATION_TIMEOUT` returns 504 with that value. The Nginx limit is 1900 seconds, so that the API can send this response.
