@@ -168,17 +168,16 @@ Redis stores the rate limit counters. If Redis is not available, the rate limite
 ## Development and testing
 
 ```bash
-python -m venv venv
-source venv/bin/activate
-pip install -r requirements-core.txt pytest httpx
+uv sync --frozen --extra test   # installs the versions of uv.lock into .venv
+source .venv/bin/activate
 python main.py          # starts the API on http://localhost:8000
 python -m pytest -q     # runs the test suite
 ```
 
 - The tests use a fake Demucs. They need no GPU and no network access.
-- For real separation, run `pip install -r requirements-audio.txt`. This command installs PyTorch and Demucs.
-- The `mdx_extra_q` model needs the `demucs[quantized]` extra. The requirement files install it.
-- CI runs the test suite on Python 3.10 and 3.12. The Docker image uses Python 3.10.
+- For real separation, run `uv sync --frozen --extra test --extra audio --extra cpu`. This command installs PyTorch and Demucs.
+- The `mdx_extra_q` model needs the `demucs[quantized]` extra. The extra `audio` installs it.
+- CI and the Docker image use Python 3.12. CI also runs `ruff`, a dependency audit, a Docker build and an Nginx configuration check.
 
 ## Documentation
 

@@ -1,5 +1,7 @@
 """The deployment files must not open data or services that skip the API key check."""
 
+import re
+import tomllib
 from pathlib import Path
 
 import yaml
@@ -21,3 +23,21 @@ def test_nginx_cannot_read_the_output_directory():
     config = (ROOT / "nginx.conf").read_text()
     assert "alias" not in config
     assert "/downloads/" not in config
+
+
+def test_docker_ci_and_the_package_use_one_python_version():
+    images = re.findall(r"^FROM python:(\S+)-slim", (ROOT / "Dockerfile").read_text(), re.M)
+    ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+    package = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    assert set(images) == {ci["env"]["PYTHON_VERSION"]} == {package["requires-python"].removeprefix(">=")}
+
+
+def test_docker_and_ci_use_one_uv_version():
+    ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+    assert f"astral-sh/uv:{ci['env']['UV_VERSION']} " in (ROOT / "Dockerfile").read_text()
+
+
+def test_models_and_temporary_files_are_in_volumes():
+    volumes = COMPOSE["services"]["music-tools-api"]["volumes"]
+    assert {"model_cache:/home/app/.cache", "temp_data:/app/temp"} <= set(volumes)
+    assert {"model_cache", "temp_data"} <= set(COMPOSE["volumes"])

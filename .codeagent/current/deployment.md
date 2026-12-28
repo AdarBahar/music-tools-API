@@ -28,7 +28,8 @@ curl http://localhost:8001/docs   # 404 unless DEBUG=true
 
 ```bash
 # Install dependencies
-pip install -r requirements.txt
+uv sync --frozen --extra audio --extra cpu
+source .venv/bin/activate
 
 # Start Redis (optional, for rate limit storage)
 redis-server

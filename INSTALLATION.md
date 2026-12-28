@@ -16,7 +16,7 @@ The resource values below are estimates. The real needs depend on the audio leng
 
 ### Software
 
-- **Python**: 3.10 or later. The Docker image uses Python 3.10. CI runs on Python 3.10 and 3.12.
+- **Python**: 3.12 or later. The Docker image and CI use Python 3.12.
 - **FFmpeg**: Converts audio files. Required for a manual installation. The Docker image includes it.
 - **Redis**: Stores the rate limit counters. Optional. Without Redis, the rate limiter uses memory, and `/health` returns the status `degraded`.
 - **Docker** with Docker Compose: Optional. Recommended for most users.
@@ -58,7 +58,7 @@ The Swagger UI at `http://localhost:8001/docs` is available only when `DEBUG=tru
 
 ```bash
 # Install Homebrew first. See https://brew.sh.
-brew install python@3.10 ffmpeg redis
+brew install python@3.12 ffmpeg redis
 brew services start redis
 ```
 
@@ -87,7 +87,7 @@ sudo systemctl enable redis
 
 #### Windows
 
-1. Install Python 3.10 or later from https://www.python.org.
+1. Install Python 3.12 or later from https://www.python.org.
 2. Install FFmpeg from https://ffmpeg.org. Add the `bin` folder to the `PATH` variable.
 3. Install Redis from https://redis.io, or use Windows Subsystem for Linux (WSL). Redis is optional.
 
@@ -98,26 +98,24 @@ git clone https://github.com/AdarBahar/music-tools-API.git
 cd music-tools-API
 ```
 
-### Step 3: Create a virtual environment
+### Step 3: Install the Python packages
+
+Install [uv](https://docs.astral.sh/uv). It installs the exact versions of `uv.lock` into `.venv`.
 
 ```bash
-python3 -m venv venv
-
-# Linux and macOS:
-source venv/bin/activate
-
-# Windows:
-# venv\Scripts\activate
+uv sync --frozen --extra audio --extra cpu
 ```
 
-### Step 4: Install the Python packages
+- The extra `audio` installs Demucs and the audio packages. Without it, the API runs, but stem separation fails.
+- The extra `cpu` installs the CPU build of torch on Linux. For a GPU, use the extra `gpu`.
+- The package `diffq` (for the `mdx_extra_q` model) has no binary for Python 3.12. The installation needs a C compiler, for example `sudo apt install build-essential`.
+- The lock file is for Linux and for macOS on Apple silicon. On other systems, use `pip install ".[audio]"` in a virtual environment. The versions are then not locked.
+
+### Step 4: Activate the virtual environment
 
 ```bash
-pip install --upgrade pip
-pip install -r requirements.txt
+source .venv/bin/activate
 ```
-
-The `requirements.txt` file installs Demucs with the `quantized` extra, and the audio packages. The `mdx_extra_q` model needs that extra.
 
 ### Step 5: Create the configuration file
 
@@ -166,8 +164,8 @@ Type=exec
 User=www-data
 Group=www-data
 WorkingDirectory=/opt/music-tools-api
-Environment=PATH=/opt/music-tools-api/venv/bin
-ExecStart=/opt/music-tools-api/venv/bin/gunicorn main:app -w 4 -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000
+Environment=PATH=/opt/music-tools-api/.venv/bin:/usr/bin
+ExecStart=/opt/music-tools-api/.venv/bin/gunicorn main:app -w 4 -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000
 Restart=always
 
 [Install]
@@ -252,8 +250,8 @@ curl -H "X-API-Key: $MUSIC_TOOLS_API_KEY" "http://localhost:8000/api/v1/youtube-
 The tests use a fake Demucs. They need no GPU and no network access.
 
 ```bash
-pip install -r requirements-core.txt pytest httpx
-python -m pytest -q
+uv sync --frozen --extra test
+uv run --no-sync python -m pytest -q
 ```
 
 ## Troubleshooting

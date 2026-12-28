@@ -47,6 +47,13 @@ echo ""
 echo -e "${YELLOW}[1/6] Creating distribution tarball...${NC}"
 cd "$PROJECT_DIR"
 
+# The server installs the exact versions of uv.lock with pip.
+command -v uv >/dev/null || { echo -e "${RED}uv is not installed. See https://docs.astral.sh/uv${NC}"; exit 1; }
+{
+    echo "--extra-index-url https://download.pytorch.org/whl/cpu"
+    uv export --frozen --quiet --no-emit-project --no-hashes --extra audio --extra cpu
+} > requirements.txt
+
 # Create tarball with required files only (exclude venv, __pycache__, etc.)
 tar -czf "$TARBALL_NAME" \
     --exclude='venv' \
@@ -194,7 +201,7 @@ echo ""
 
 # Cleanup local tarball
 echo "🧹 Cleaning up..."
-rm -f "$PROJECT_DIR/$TARBALL_NAME"
+rm -f "$PROJECT_DIR/$TARBALL_NAME" "$PROJECT_DIR/requirements.txt"
 echo -e "${GREEN}✅ Cleanup complete${NC}"
 echo ""
 

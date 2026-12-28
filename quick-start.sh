@@ -34,11 +34,11 @@ install_with_manager() {
         sudo systemctl enable redis
     elif command_exists brew; then
         echo "📦 Installing with Homebrew..."
-        brew install python@3.10 ffmpeg redis
+        brew install python@3.12 ffmpeg redis
         brew services start redis
     else
         echo "❌ No supported package manager found."
-        echo "Please install Python 3.8+, FFmpeg, and Redis manually."
+        echo "Please install Python 3.12+, FFmpeg, and Redis manually."
         exit 1
     fi
 }
@@ -130,8 +130,8 @@ elif command_exists python3; then
     
     # Install dependencies
     echo "📥 Installing Python dependencies..."
-    pip install --upgrade pip
-    pip install -r requirements.txt
+    pip install --upgrade uv
+    uv sync --frozen --active --inexact --no-install-project --extra audio --extra cpu
     
     # Copy environment file
     if [ ! -f .env ]; then
@@ -161,12 +161,12 @@ elif command_exists python3; then
 else
     echo "❌ Python 3 not found"
     echo ""
-    echo "Please install Python 3.8 or higher and try again."
+    echo "Please install Python 3.12 or higher and try again."
     echo ""
     echo "Installation options:"
     echo "  - Ubuntu/Debian: sudo apt-get install python3 python3-pip"
     echo "  - CentOS/RHEL:   sudo yum install python3 python3-pip"
-    echo "  - macOS:         brew install python@3.10"
+    echo "  - macOS:         brew install python@3.12"
     echo "  - Windows:       Download from https://python.org"
     exit 1
 fi

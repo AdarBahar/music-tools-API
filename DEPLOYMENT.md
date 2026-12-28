@@ -28,13 +28,15 @@ The Compose file maps the API to host port 8001.
 ## Manual Installation
 
 ### Prerequisites
-- Python 3.10 or later
+- Python 3.12 or later
+- uv (https://docs.astral.sh/uv)
 - FFmpeg
 - Redis (optional; stores the rate limit counters)
 
 ### 1. Install Dependencies
 ```bash
-pip install -r requirements.txt
+uv sync --frozen --extra audio --extra cpu
+source .venv/bin/activate
 ```
 
 ### 2. Configure Environment
@@ -104,6 +106,10 @@ deploy:
       memory: 8G
       cpus: '4.0'
 ```
+
+### Docker image
+- The image installs the versions of `uv.lock`. The default is the CPU build of torch. Set `TORCH_VARIANT=gpu` in `.env` and build again for the CUDA build. The container also needs access to the GPU.
+- The volume `model_cache` keeps the Demucs models. The volume `temp_data` has the temporary files of Demucs.
 
 ### File Cleanup
 - Automatic cleanup runs every 24 hours (configurable)
@@ -219,9 +225,9 @@ docker-compose up -d --build
 
 ### Update Dependencies
 ```bash
-# Update requirements.txt
-pip install -r requirements.txt --upgrade
+# Update the versions in uv.lock, then run the tests
+uv lock --upgrade
 
-# Rebuild Docker image
-docker-compose build --no-cache
+# Rebuild the Docker image
+docker compose build
 ```
