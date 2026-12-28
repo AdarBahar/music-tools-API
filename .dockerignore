@@ -13,7 +13,7 @@ include/
 share/
 pyvenv.cfg
 venv/
-.venv/
+.venv*/
 __pycache__/
 *.pyc
 .pytest_cache/
@@ -35,3 +35,7 @@ examples/
 
 # TLS certificates and keys
 ssl/
+
+# Docker files of one computer
+Dockerfile*
+docker-compose*.yml
