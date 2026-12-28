@@ -32,6 +32,7 @@ def test_docker_ci_and_the_package_use_one_python_version():
     images = re.findall(r"^FROM python:(\S+)-slim", (ROOT / "Dockerfile").read_text(), re.M)
     ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
     package = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    assert (ROOT / ".python-version").read_text().strip() == ci["env"]["PYTHON_VERSION"]
     assert set(images) == {ci["env"]["PYTHON_VERSION"]} == {package["requires-python"].removeprefix(">=")}
 
 
@@ -50,7 +51,7 @@ def test_the_archive_has_no_env_file(tmp_path):
     """The file has the API keys. An archive of an older version can already have it."""
     for name in ("app", "scripts"):
         shutil.copytree(ROOT / name, tmp_path / name)
-    for name in ("main.py", "pyproject.toml", "uv.lock", ".env.example"):
+    for name in ("main.py", "pyproject.toml", "uv.lock", ".python-version", ".env.example"):
         shutil.copy(ROOT / name, tmp_path)
     (tmp_path / ".env").write_text("VALID_API_KEYS=test")
     archive = tmp_path / "music-tools-api-dist.zip"
@@ -60,5 +61,5 @@ def test_the_archive_has_no_env_file(tmp_path):
     subprocess.run(["bash", "scripts/build_dist.sh"], cwd=tmp_path, check=True, capture_output=True)
 
     names = zipfile.ZipFile(archive).namelist()
-    assert "main.py" in names and "uv.lock" in names
+    assert {"main.py", "uv.lock", ".python-version"} <= set(names)
     assert ".env" not in names

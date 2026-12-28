@@ -122,7 +122,7 @@ sudo apt update && sudo apt upgrade -y
 sudo apt install build-essential nginx unzip git ffmpeg curl -y
 curl -LsSf https://astral.sh/uv/install.sh | sh
 source ~/.profile   # adds ~/.local/bin to the PATH
-uv --version        # must be 0.14.0 or later
+uv --version        # must be 0.13.7 or later
 ```
 
 > **Note:** The API needs Python 3.12. If the system has a different version, `uv` downloads Python 3.12 in section 4. The package `diffq` needs the compiler from `build-essential`.

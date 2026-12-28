@@ -7,7 +7,7 @@ rm -rf dist music-tools-api-dist.zip
 mkdir dist
 
 # Copy source code and essentials
-cp -r app main.py pyproject.toml uv.lock dist/
+cp -r app main.py pyproject.toml uv.lock .python-version dist/
 
 # Copy config and docs if needed
 # Do not add .env. It has the API keys.

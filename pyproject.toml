@@ -109,7 +109,8 @@ where = ["."]
 include = ["app*"]
 
 [tool.uv]
-required-version = ">=0.14.0"  # older versions read uv.lock differently
+# uv 0.6 reads uv.lock incorrectly. Dependabot has its own uv, so do not use a very new minimum.
+required-version = ">=0.13.7"
 conflicts = [[{ extra = "cpu" }, { extra = "gpu" }]]
 environments = ["sys_platform == 'linux'", "sys_platform == 'darwin' and platform_machine == 'arm64'"]
 

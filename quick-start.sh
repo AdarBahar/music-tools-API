@@ -99,6 +99,10 @@ elif command_exists python3; then
 
     # Check for other dependencies
     missing_deps=()
+
+    if ! command_exists cc && ! command_exists gcc; then
+        missing_deps+=("C compiler")
+    fi
     
     if ! command_exists ffmpeg; then
         missing_deps+=("ffmpeg")
