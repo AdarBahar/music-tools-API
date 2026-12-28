@@ -1,12 +1,35 @@
 # Music Tools API Service Dockerfile
 
-FROM python:3.10-slim
+FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 
-# Set working directory
+# Build stage: install the versions of uv.lock into /opt/venv
+FROM python:3.12-slim AS build
+
+COPY --from=uv /uv /usr/local/bin/uv
+
+# diffq (for the mdx_extra_q model) has no wheel for Python 3.12, so it needs a compiler.
+RUN apt-get update && apt-get install -y --no-install-recommends gcc g++ libc6-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_LINK_MODE=copy \
+    UV_COMPILE_BYTECODE=1 \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_NO_CACHE=1
+
+WORKDIR /app
+COPY pyproject.toml uv.lock ./
+
+# The torch build: cpu, or gpu for the CUDA build.
+ARG TORCH_VARIANT=cpu
+RUN uv sync --frozen --no-install-project --extra audio --extra "$TORCH_VARIANT"
+
+
+FROM python:3.12-slim
+
 WORKDIR /app
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     curl \
     && rm -rf /var/lib/apt/lists/*
@@ -14,18 +37,15 @@ RUN apt-get update && apt-get install -y \
 # Create non-root user
 RUN useradd --create-home --shell /bin/bash app
 
-# Copy requirements first for better caching
-COPY requirements.txt .
-
-# Install Python dependencies
-RUN pip install --no-cache-dir -r requirements.txt
+COPY --from=build /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
 
 # Copy application code
 COPY . .
 
-# Create necessary directories
-RUN mkdir -p uploads outputs temp logs && \
-    chown -R app:app /app
+# The directories that the service writes to. A new named volume gets the same owner.
+RUN mkdir -p uploads outputs temp logs /home/app/.cache && \
+    chown app:app uploads outputs temp logs /home/app/.cache
 
 # Switch to non-root user
 USER app

@@ -116,26 +116,16 @@ Update and install dependencies:
 sudo apt update && sudo apt upgrade -y
 ```
 
-### Check Available Python Version
+### Install the System Packages and uv
 
 ```bash
-python3 --version
+sudo apt install build-essential python3-dev nginx unzip git ffmpeg curl -y
+curl -LsSf https://astral.sh/uv/install.sh | sh
+source ~/.profile   # adds ~/.local/bin to the PATH
+uv --version        # must be 0.13.7 or later
 ```
 
-**If Python 3.10+ is already installed** (e.g., Python 3.11, 3.12), use the system Python:
-```bash
-sudo apt install python3-venv python3-pip nginx unzip git ffmpeg -y
-```
-
-**If you need Python 3.10 specifically** (e.g., on older Ubuntu), add the deadsnakes PPA:
-```bash
-sudo apt install software-properties-common -y
-sudo add-apt-repository ppa:deadsnakes/ppa -y
-sudo apt update
-sudo apt install python3.10 python3.10-venv python3.10-dev nginx unzip git ffmpeg -y
-```
-
-> **Note:** Most modern Hetzner images (Ubuntu 22.04+, Debian 12+) ship with Python 3.10 or newer. Use whatever version is available (3.10, 3.11, 3.12 all work).
+> **Note:** The API needs Python 3.12. If the system has a different version, `uv` downloads Python 3.12 in section 4. The package `diffq` needs the compiler from `build-essential` and the headers from `python3-dev`.
 
 ---
 
@@ -238,17 +228,21 @@ cd /var/www/apitools
 
 🖥️ **Server** | 👤 **apitools**
 
-Use the Python version available on your system (check with `python3 --version`):
+Install the versions of `uv.lock` into `venv`. The systemd service and `scripts/deploy.sh` use this directory.
 
 ```bash
 cd /var/www/apitools
-python3 -m venv venv
-source venv/bin/activate
-pip install --upgrade pip
-pip install -r requirements.txt
+UV_PROJECT_ENVIRONMENT=venv uv sync --frozen --no-install-project --extra audio --extra cpu
+```
 
-# If stem separation fails with "TorchCodec is required", install torchcodec:
-# pip install torchcodec
+### Create the Configuration File
+
+The archive has no `.env`. Without this file, the API accepts requests without a key.
+
+```bash
+cp .env.example .env
+chmod 600 .env
+nano .env   # set VALID_API_KEYS and keep REQUIRE_API_KEY=true
 ```
 
 ---
@@ -710,6 +704,7 @@ The script will:
 - SSH config with `Host apitools` pointing to your server
 - `apitools` user with sudo access on the server
 - Initial deployment completed (venv created, systemd configured)
+- uv, a C compiler and the Python headers on the server (see section 2)
 
 ---
 

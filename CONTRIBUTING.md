@@ -5,7 +5,7 @@ Thank you for your interest in contributing to the Music Tools API! This documen
 ## 🚀 Getting Started
 
 ### Prerequisites
-- Python 3.8 or higher
+- Python 3.12 or higher and [uv](https://docs.astral.sh/uv)
 - FFmpeg installed on your system
 - Redis server
 - Git
@@ -18,17 +18,15 @@ Thank you for your interest in contributing to the Music Tools API! This documen
    cd music-tools-API
    ```
 
-2. **Create a virtual environment**
+2. **Install the dependencies**
    ```bash
-   python -m venv venv
-   source venv/bin/activate  # On Windows: venv\Scripts\activate
+   uv sync --frozen --extra dev --extra audio --extra cpu
+   source .venv/bin/activate
    ```
 
-3. **Install dependencies**
-   ```bash
-   pip install -r requirements.txt
-   pip install -e ".[dev]"  # Install development dependencies
-   ```
+3. **Change a dependency**
+
+   Change `pyproject.toml`, then run `uv lock`. Commit the two files together.
 
 4. **Set up environment**
    ```bash

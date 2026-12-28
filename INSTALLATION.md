@@ -16,7 +16,7 @@ The resource values below are estimates. The real needs depend on the audio leng
 
 ### Software
 
-- **Python**: 3.10 or later. The Docker image uses Python 3.10. CI runs on Python 3.10 and 3.12.
+- **Python**: 3.12 or later. The Docker image and CI use Python 3.12.
 - **FFmpeg**: Converts audio files. Required for a manual installation. The Docker image includes it.
 - **Redis**: Stores the rate limit counters. Optional. Without Redis, the rate limiter uses memory, and `/health` returns the status `degraded`.
 - **Docker** with Docker Compose: Optional. Recommended for most users.
@@ -58,7 +58,7 @@ The Swagger UI at `http://localhost:8001/docs` is available only when `DEBUG=tru
 
 ```bash
 # Install Homebrew first. See https://brew.sh.
-brew install python@3.10 ffmpeg redis
+brew install python@3.12 ffmpeg redis
 brew services start redis
 ```
 
@@ -87,9 +87,7 @@ sudo systemctl enable redis
 
 #### Windows
 
-1. Install Python 3.10 or later from https://www.python.org.
-2. Install FFmpeg from https://ffmpeg.org. Add the `bin` folder to the `PATH` variable.
-3. Install Redis from https://redis.io, or use Windows Subsystem for Linux (WSL). Redis is optional.
+The locked packages do not support Windows. Use [Docker](#install-with-docker-recommended).
 
 ### Step 2: Clone the repository
 
@@ -98,26 +96,24 @@ git clone https://github.com/AdarBahar/music-tools-API.git
 cd music-tools-API
 ```
 
-### Step 3: Create a virtual environment
+### Step 3: Install the Python packages
+
+Install [uv](https://docs.astral.sh/uv) 0.13.7 or later. It installs the exact versions of `uv.lock` into `.venv`.
 
 ```bash
-python3 -m venv venv
-
-# Linux and macOS:
-source venv/bin/activate
-
-# Windows:
-# venv\Scripts\activate
+uv sync --frozen --extra audio --extra cpu
 ```
 
-### Step 4: Install the Python packages
+- The extra `audio` installs Demucs and the audio packages. Without it, the API runs, but stem separation fails.
+- The extra `cpu` installs the CPU build of torch on Linux. For a GPU, use the extra `gpu`.
+- The package `diffq` (for the `mdx_extra_q` model) has no binary for Python 3.12. The installation needs a C compiler and the Python headers, for example `sudo apt install build-essential python3-dev`.
+- The lock file is for Linux and for macOS on Apple silicon. On an Intel Mac or on Windows, use Docker.
+
+### Step 4: Activate the virtual environment
 
 ```bash
-pip install --upgrade pip
-pip install -r requirements.txt
+source .venv/bin/activate
 ```
-
-The `requirements.txt` file installs Demucs with the `quantized` extra, and the audio packages. The `mdx_extra_q` model needs that extra.
 
 ### Step 5: Create the configuration file
 
@@ -148,11 +144,19 @@ For a production server, use the steps in [DEPLOYMENT.md](DEPLOYMENT.md). The ma
 
 ### Run without Docker under systemd
 
-Use an ASGI server for the process. The example below uses Gunicorn with the Uvicorn worker. Install both packages in the virtual environment first:
+The example uses the locked version of Uvicorn with four worker processes. Each process has its own `MAX_CONCURRENT_OPERATIONS` limit.
+
+The service runs as `www-data`. If the system has no Python 3.12, uv downloads it. The default location is the home directory of the user who runs uv, and `www-data` cannot read it there. Put it in a shared directory:
 
 ```bash
-pip install gunicorn uvicorn
+cd /opt/music-tools-api
+sudo rm -rf .venv   # uv does not change the Python of an existing environment
+sudo env UV_PYTHON_INSTALL_DIR=/opt/uv-python "$(command -v uv)" sync --frozen --extra audio --extra cpu
+sudo mkdir -p uploads outputs temp .cache
+sudo chown www-data:www-data uploads outputs temp .cache
 ```
+
+Demucs stores its models in the cache directory. `XDG_CACHE_HOME` in the example sets a directory that `www-data` can write to. For a GPU, use the extra `gpu` in place of `cpu`.
 
 Create `/etc/systemd/system/music-tools-api.service`:
 
@@ -166,8 +170,9 @@ Type=exec
 User=www-data
 Group=www-data
 WorkingDirectory=/opt/music-tools-api
-Environment=PATH=/opt/music-tools-api/venv/bin
-ExecStart=/opt/music-tools-api/venv/bin/gunicorn main:app -w 4 -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000
+Environment=PATH=/opt/music-tools-api/.venv/bin:/usr/bin
+Environment=XDG_CACHE_HOME=/opt/music-tools-api/.cache
+ExecStart=/opt/music-tools-api/.venv/bin/uvicorn main:app --workers 4 --host 0.0.0.0 --port 8000
 Restart=always
 
 [Install]
@@ -217,7 +222,7 @@ Inside Docker, Compose sets `REDIS_URL` to `redis://redis:6379/0`. Keep that val
 
 ### Busy servers
 
-- Increase the number of Gunicorn workers with `-w`. Each worker keeps its own memory-based rate limit state when Redis is not available.
+- Increase the number after `--workers` in `ExecStart`. Each worker keeps its own memory-based rate limit state when Redis is not available.
 - `MAX_CONCURRENT_OPERATIONS` applies to each worker. Four workers with the value 1 can run four stem separations at the same time. Make sure that the server has enough memory for this.
 - Set `MAX_FILE_SIZE_MB` to a higher value only when the server has enough disk space.
 - Lower `FILE_RETENTION_HOURS` to free disk space sooner.
@@ -230,7 +235,7 @@ Demucs uses CUDA only when the installed PyTorch build supports CUDA and a GPU i
 python -c "import torch; print(torch.cuda.is_available())"
 ```
 
-If the result is `False` and you have an NVIDIA GPU, install a PyTorch build that matches your CUDA version. See https://pytorch.org.
+If the result is `False` and you have an NVIDIA GPU, install the CUDA build: `uv sync --frozen --extra audio --extra gpu`.
 
 ## Verification
 
@@ -252,8 +257,9 @@ curl -H "X-API-Key: $MUSIC_TOOLS_API_KEY" "http://localhost:8000/api/v1/youtube-
 The tests use a fake Demucs. They need no GPU and no network access.
 
 ```bash
-pip install -r requirements-core.txt pytest httpx
-python -m pytest -q
+# Name all extras. uv removes the packages of an extra that is not in the command.
+uv sync --frozen --extra audio --extra cpu --extra test
+uv run --no-sync python -m pytest -q
 ```
 
 ## Troubleshooting

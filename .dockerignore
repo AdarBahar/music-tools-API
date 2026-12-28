@@ -13,6 +13,7 @@ include/
 share/
 pyvenv.cfg
 venv/
+.venv/
 __pycache__/
 *.pyc
 .pytest_cache/
@@ -31,3 +32,6 @@ docs/
 examples/
 *.md
 !README.md
+
+# TLS certificates and keys
+ssl/

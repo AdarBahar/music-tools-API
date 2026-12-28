@@ -9,7 +9,7 @@
 **Dependencies**: Redis (container port 6379, host port 6380), Docker/Docker Compose  
 **Data Volumes**: `./data/uploads`, `./data/outputs`, `./data/logs`  
 **Environment**: `.env` file (mounted read-only in Docker)  
-**Package Management**: `requirements.txt`, `pyproject.toml`  
+**Package Management**: `pyproject.toml`, `uv.lock`  
 
 ## System Overview
 

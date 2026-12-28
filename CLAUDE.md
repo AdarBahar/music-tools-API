@@ -5,14 +5,16 @@ A FastAPI service. It converts YouTube videos to audio files and separates audio
 ## Commands
 
 ```bash
-pip install -r requirements-core.txt pytest httpx   # the same install as CI
+uv sync --frozen --extra test                       # the same install as CI, into .venv
+source .venv/bin/activate
 python main.py                                      # run the API on http://localhost:8000
 python -m pytest -q                                 # all tests (they use a fake Demucs)
 docker compose up                                   # API :8001, Redis :6380, Nginx :80 and :443
 ```
 
-- Add `requirements-audio.txt` for a real Demucs run. It installs torch and Demucs.
-- CI runs `python -m pytest -q` on Python 3.10 (the Docker version) and 3.12 for each push and pull request.
+- Add `--extra audio --extra cpu` for a real Demucs run. It installs torch and Demucs.
+- `pyproject.toml` is the only dependency list. After a change, run `uv lock` and commit the two files.
+- CI runs the tests on Python 3.12 (the Docker version), `ruff check`, `pip-audit`, a Docker build and `nginx -t` for each push and pull request.
 
 ## Layout
 

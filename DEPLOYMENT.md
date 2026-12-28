@@ -28,13 +28,15 @@ The Compose file maps the API to host port 8001.
 ## Manual Installation
 
 ### Prerequisites
-- Python 3.10 or later
+- Python 3.12 or later
+- uv 0.13.7 or later (https://docs.astral.sh/uv)
 - FFmpeg
 - Redis (optional; stores the rate limit counters)
 
 ### 1. Install Dependencies
 ```bash
-pip install -r requirements.txt
+uv sync --frozen --extra audio --extra cpu
+source .venv/bin/activate
 ```
 
 ### 2. Configure Environment
@@ -78,9 +80,10 @@ VALID_API_KEYS=your-secret-key-1,your-secret-key-2
 ```
 
 ### SSL/HTTPS Setup
+Nginx does not start without a certificate. Do these steps before you start the production profile.
 1. Obtain SSL certificates
-2. Update `nginx.conf` with SSL configuration
-3. Mount certificates in `docker-compose.yml`
+2. Put them in `ssl/cert.pem` and `ssl/key.pem`. Do not commit the key.
+3. Remove the `#` before the `./ssl` volume of the `nginx` service in `docker-compose.yml`
 
 ### Monitoring
 - Health endpoint: `/health`
@@ -104,6 +107,10 @@ deploy:
       memory: 8G
       cpus: '4.0'
 ```
+
+### Docker image
+- The image installs the versions of `uv.lock`. The default is the CPU build of torch. Set `TORCH_VARIANT=gpu` in `.env` and build again for the CUDA build. The container also needs access to the GPU.
+- The volume `model_cache` keeps the Demucs models. The volume `temp_data` has the temporary files of Demucs.
 
 ### File Cleanup
 - Automatic cleanup runs every 24 hours (configurable)
@@ -219,9 +226,9 @@ docker-compose up -d --build
 
 ### Update Dependencies
 ```bash
-# Update requirements.txt
-pip install -r requirements.txt --upgrade
+# Update the versions in uv.lock, then run the tests
+uv lock --upgrade
 
-# Rebuild Docker image
-docker-compose build --no-cache
+# Rebuild the Docker image
+docker compose build
 ```

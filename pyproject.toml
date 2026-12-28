@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "music-tools-api"
-version = "1.0.0"
+dynamic = ["version"]  # app/__init__.py
 description = "A standalone REST API service for YouTube to MP3 conversion and AI-powered audio stem separation"
 readme = "README.md"
 license = {text = "MIT"}
@@ -31,26 +31,21 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Topic :: Multimedia :: Sound/Audio",
     "Topic :: Multimedia :: Sound/Audio :: Conversion",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Internet :: WWW/HTTP :: HTTP Servers",
 ]
-requires-python = ">=3.8"
+requires-python = ">=3.12"
+# This is the only dependency list. uv.lock has the exact versions. After a change, run "uv lock".
 dependencies = [
     "fastapi>=0.104.0,<1.0.0",
     "uvicorn[standard]>=0.24.0,<1.0.0",
     "python-multipart>=0.0.6",
-    "yt-dlp>=2023.7.6",
-    "demucs[quantized]>=4.0.0,<5.0.0",
+    # The deno extra is the JavaScript runtime that yt-dlp needs for YouTube.
+    "yt-dlp[default,deno]>=2026.10.21",
     "soundfile>=0.12.1",
-    "torchaudio>=0.12.0",
-    "librosa>=0.10.0,<1.0.0",
     "scipy>=1.10.0",
     "numpy>=1.24.0",
     "aiofiles>=23.0.0",
@@ -65,21 +60,33 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = [
-    "pytest>=7.0.0",
-    "pytest-asyncio>=0.21.0",
-    "pytest-cov>=4.0.0",
-    "black>=23.0.0",
-    "isort>=5.12.0",
-    "flake8>=6.0.0",
-    "mypy>=1.0.0",
-    "pre-commit>=3.0.0",
+# Stem separation. With uv, add the extra "cpu" or "gpu" to select the torch build.
+audio = [
+    "demucs[quantized]>=4.0.0,<5.0.0",
+    "torch>=2.1",
+    "torchaudio>=2.1",
+    "torchcodec",
+    "librosa>=0.10.0,<1.0.0",
 ]
+cpu = ["torch>=2.1", "torchaudio>=2.1", "torchcodec"]
+gpu = ["torch>=2.1", "torchaudio>=2.1", "torchcodec"]
 test = [
     "pytest>=7.0.0",
     "pytest-asyncio>=0.21.0",
     "pytest-cov>=4.0.0",
     "httpx>=0.25.0",
+    "httpx2",  # the Starlette test client uses it
+    "pyyaml",
+]
+dev = [
+    "music-tools-api[test]",
+    "ruff>=0.17",
+    "pip-audit>=2.7",
+    "black>=23.0.0",
+    "isort>=5.12.0",
+    "flake8>=6.0.0",
+    "mypy>=1.0.0",
+    "pre-commit>=3.0.0",
 ]
 
 [project.urls]
@@ -91,13 +98,42 @@ Repository = "https://github.com/AdarBahar/music-tools-API.git"
 [project.scripts]
 music-tools-api = "main:main"
 
+[tool.setuptools]
+py-modules = ["main"]
+
+[tool.setuptools.dynamic]
+version = {attr = "app.__version__"}
+
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["app*", "main"]
+include = ["app*"]
+
+[tool.uv]
+# uv 0.6 reads uv.lock incorrectly. Dependabot has its own uv, so do not use a very new minimum.
+required-version = ">=0.13.7"
+conflicts = [[{ extra = "cpu" }, { extra = "gpu" }]]
+environments = ["sys_platform == 'linux'", "sys_platform == 'darwin' and platform_machine == 'arm64'"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu", extra = "cpu", marker = "sys_platform == 'linux'" }
+torchaudio = { index = "pytorch-cpu", extra = "cpu", marker = "sys_platform == 'linux'" }
+torchcodec = { index = "pytorch-cpu", extra = "cpu", marker = "sys_platform == 'linux'" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.ruff]
+target-version = "py312"
+
+[tool.ruff.lint]
+# Errors only: imports, comparisons, syntax and Pyflakes.
+select = ["E4", "E7", "E9", "F"]
 
 [tool.black]
 line-length = 88
-target-version = ['py38']
+target-version = ['py312']
 include = '\.pyi?$'
 extend-exclude = '''
 /(
@@ -120,7 +156,7 @@ line_length = 88
 known_first_party = ["app"]
 
 [tool.mypy]
-python_version = "3.8"
+python_version = "3.12"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
@@ -145,6 +181,7 @@ module = [
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
 minversion = "7.0"
 addopts = "-ra -q --strict-markers --strict-config"
 testpaths = ["tests"]

@@ -1,6 +1,10 @@
 services:
   music-tools-api:
-    build: .
+    build:
+      context: .
+      args:
+        # cpu, or gpu for the CUDA build of torch
+        TORCH_VARIANT: ${TORCH_VARIANT:-cpu}
     container_name: music-tools-API
     ports:
       # External port 8001, internal port 8000. The default is local access only.
@@ -11,6 +15,10 @@ services:
       - ./data/uploads:/app/uploads
       - ./data/outputs:/app/outputs
       - ./data/logs:/app/logs
+      # The Demucs models. A new container does not download them again.
+      - model_cache:/home/app/.cache
+      # Demucs writes large WAV files here.
+      - temp_data:/app/temp
       # Optional: Mount custom config
       - ./.env:/app/.env:ro
     environment:
@@ -76,7 +84,7 @@ services:
       - "443:443"
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
-      # SSL certificates (if using HTTPS)
+      # SSL certificates. nginx.conf needs them: Nginx does not start without cert.pem and key.pem.
       # - ./ssl:/etc/nginx/ssl:ro
     depends_on:
       - music-tools-api
@@ -89,6 +97,8 @@ services:
 
 volumes:
   redis_data:
+  model_cache:
+  temp_data:
 
 networks:
   default:

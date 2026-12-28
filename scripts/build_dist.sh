@@ -2,17 +2,16 @@
 # Build script for Music Tools API deployment package
 set -e
 
-# Clean previous build
-rm -rf dist
+# Clean previous build. zip keeps the files of an old archive, for example .env.
+rm -rf dist music-tools-api-dist.zip
 mkdir dist
 
 # Copy source code and essentials
-cp -r app main.py requirements.txt dist/
+cp -r app main.py pyproject.toml uv.lock .python-version dist/
 
 # Copy config and docs if needed
-[ -f pyproject.toml ] && cp pyproject.toml dist/
-[ -f setup.py ] && cp setup.py dist/
-[ -f .env ] && cp .env dist/
+# Do not add .env. It has the API keys.
+cp .env.example dist/
 [ -d scripts ] && cp -r scripts dist/
 [ -d outputs ] && cp -r outputs dist/
 [ -d uploads ] && cp -r uploads dist/

@@ -66,7 +66,9 @@ tar -czf "$TARBALL_NAME" \
     --exclude='share' \
     --exclude='.codeagent' \
     main.py \
-    requirements.txt \
+    pyproject.toml \
+    uv.lock \
+    .python-version \
     app/ \
     2>/dev/null || {
         echo -e "${RED}Failed to create tarball${NC}"
@@ -95,7 +97,7 @@ if [ -d "/var/www/apitools/app" ]; then
     echo "📦 Backing up current deployment..."
     cp -r /var/www/apitools/app "$BACKUP_DIR/" 2>/dev/null || true
     cp /var/www/apitools/main.py "$BACKUP_DIR/" 2>/dev/null || true
-    cp /var/www/apitools/requirements.txt "$BACKUP_DIR/" 2>/dev/null || true
+    cp /var/www/apitools/{pyproject.toml,uv.lock,requirements.txt} "$BACKUP_DIR/" 2>/dev/null || true
     echo "   Backup saved to: $BACKUP_DIR"
 else
     echo "   No existing deployment to backup"
@@ -113,6 +115,10 @@ echo -e "${YELLOW}[4/6] Deploying on server...${NC}"
 ssh "$SERVER" << EOF
 set -e
 
+# uv installs Python 3.12 and the versions of uv.lock.
+export PATH="\$HOME/.local/bin:\$PATH"
+command -v uv >/dev/null || { echo "❌ uv is not installed on the server. Nothing changed."; exit 1; }
+
 echo "📦 Extracting tarball..."
 cd $REMOTE_TMP
 rm -rf dist-new
@@ -127,21 +133,33 @@ mkdir -p $REMOTE_APP_DIR/temp
 mkdir -p $REMOTE_APP_DIR/uploads
 mkdir -p $REMOTE_APP_DIR/logs
 
+# Install the packages before the code, so an error here does not leave new code with old packages
+echo "📦 Installing dependencies..."
+cp dist-new/pyproject.toml dist-new/uv.lock dist-new/.python-version $REMOTE_APP_DIR/
+cd $REMOTE_APP_DIR
+# uv removes an environment that has a different Python version before it installs the new one.
+# If venv.old exists, an earlier run stopped during the installation. Use the old environment again.
+if [ -d venv.old ]; then
+    rm -rf venv
+    mv venv.old venv
+fi
+if [ -d venv ] && ! venv/bin/python -c 'import sys; sys.exit(sys.version_info[:2] != (3, 12))'; then
+    mv venv venv.old
+fi
+if ! UV_PROJECT_ENVIRONMENT=venv uv sync --frozen --no-install-project --extra audio --extra cpu; then
+    if [ -d venv.old ]; then
+        rm -rf venv
+        mv venv.old venv
+    fi
+    echo "❌ The installation of the packages failed. The code did not change."
+    exit 1
+fi
+rm -rf venv.old
+cd $REMOTE_TMP
+
 # Copy new files
 cp -r dist-new/app/* $REMOTE_APP_DIR/app/
 cp dist-new/main.py $REMOTE_APP_DIR/
-cp dist-new/requirements.txt $REMOTE_APP_DIR/
-
-# Install/update dependencies if requirements changed
-echo "📦 Checking dependencies..."
-cd $REMOTE_APP_DIR
-if [ -f venv/bin/pip ]; then
-    source venv/bin/activate
-    pip install -r requirements.txt --quiet
-    deactivate
-else
-    echo "⚠️  Virtual environment not found - skipping pip install"
-fi
 
 echo "♻️  Restarting $SERVICE_NAME service..."
 sudo systemctl restart $SERVICE_NAME

@@ -66,3 +66,6 @@ logs/
 
 # Generated deployment archives
 music-tools-api-dist.*
+
+# TLS certificates and keys
+ssl/

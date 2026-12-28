@@ -9,7 +9,7 @@ include DEPLOYMENT.md
 
 # Include configuration files
 include .env.example
-include requirements.txt
+include uv.lock
 include pyproject.toml
 
 # Include Docker files
@@ -26,7 +26,6 @@ recursive-include examples *.py *.sh
 
 # Exclude development and build files
 exclude .gitignore
-exclude setup.py
 global-exclude __pycache__
 global-exclude *.py[cod]
 global-exclude *.so

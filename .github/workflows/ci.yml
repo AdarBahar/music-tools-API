@@ -4,22 +4,77 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
+env:
+  # Keep the same version as in the Dockerfile.
+  UV_VERSION: "0.14.0"
+  PYTHON_VERSION: "3.12"
+
 jobs:
   test:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        # 3.10 is the version in the Dockerfile.
-        python-version: ["3.10", "3.12"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.python-version }}
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements-core.txt pytest httpx
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - name: Install the locked dependencies
+        run: uv sync --locked --extra test
       - name: Run tests
-        run: python -m pytest -q
+        run: uv run --no-sync python -m pytest -q
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - name: Lint with the locked version of ruff
+        run: |
+          uv export --locked --quiet --no-hashes --no-emit-project --extra dev | grep '^ruff==' > ruff.txt
+          uvx --with-requirements ruff.txt ruff check .
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - name: Look for known vulnerabilities in the packages of the Docker image
+        run: |
+          uv export --locked --quiet --no-hashes --no-emit-project --extra audio --extra cpu > all.txt
+          # The advisories do not know the local version "+cpu".
+          sed 's/+cpu//' all.txt > audit.txt
+          uvx pip-audit --no-deps --disable-pip --requirement audit.txt
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the image
+        run: docker build --tag music-tools-api:ci .
+      - name: Import the application and the audio packages
+        run: |
+          docker run --rm music-tools-api:ci python -c "import main, demucs.separate, diffq, torchcodec"
+          docker run --rm music-tools-api:ci deno --version
+
+  nginx:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check nginx.conf
+        run: |
+          mkdir ssl
+          # A temporary certificate. Nginx reads the files during the check.
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
+            -keyout ssl/key.pem -out ssl/cert.pem
+          docker run --rm --add-host music-tools-api:127.0.0.1 \
+            --volume "$PWD/nginx.conf:/etc/nginx/nginx.conf:ro" \
+            --volume "$PWD/ssl:/etc/nginx/ssl:ro" nginx:alpine nginx -t
