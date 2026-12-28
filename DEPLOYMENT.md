@@ -11,7 +11,7 @@
 ```bash
 cd music-tools-API
 cp .env.example .env
-# Edit .env file as needed
+# Set VALID_API_KEYS in .env. Edit the other values if necessary.
 ```
 
 ### 2. Start the Service
@@ -40,7 +40,7 @@ pip install -r requirements.txt
 ### 2. Configure Environment
 ```bash
 cp .env.example .env
-# Edit .env file
+# Set VALID_API_KEYS in .env. Edit the other values if necessary.
 ```
 
 ### 3. Start Redis

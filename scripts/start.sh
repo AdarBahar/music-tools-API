@@ -26,7 +26,7 @@ mkdir -p data/uploads data/outputs data/logs
 if [ ! -f .env ]; then
     echo "📝 Creating .env file from template..."
     cp .env.example .env
-    echo "✏️  Please edit .env file to configure the API service."
+    echo "✏️  Set VALID_API_KEYS in .env. Without a key, the API refuses most requests."
 fi
 
 # Build and start services

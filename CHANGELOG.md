@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `API_KEY_HEADER` changes the header name for all routes and for CORS. Before, only `/health` used it.
 - Nginx sends `/` to the API information route. It redirected to a path that does not exist. The Nginx body limit is 102 MB, so that a file of 100 MB passes.
 - Security log lines are printed one time.
+- The scripts in `examples/` send the key from `MUSIC_TOOLS_API_KEY` when it is set.
 - A YouTube download stops after `YOUTUBE_DOWNLOAD_TIMEOUT` seconds and returns 504. Before, it continued after the 504 and stored a file that no client knew. The new setting `YOUTUBE_SOCKET_TIMEOUT` (default 30) limits one network operation.
 - A YouTube download fails when a part of the audio is not available. Before, it could return a file with a gap.
 - `POST /api/v1/cleanup` and `GET /api/v1/stats` no longer stop other requests while they read the disk.

@@ -46,7 +46,7 @@ def startup_warnings() -> list:
             warnings.append("REQUIRE_API_KEY is true, but VALID_API_KEYS is empty. "
                             "The API refuses each request that needs a key.")
     elif not _is_loopback(settings.API_HOST):
-        warnings.append(f"API key checks are OFF and the API listens on {settings.API_HOST}. "
+        warnings.append(f"API key checks are OFF and API_HOST is {settings.API_HOST}. "
                         "Each client that can connect can use all routes. "
                         "Set REQUIRE_API_KEY=true and VALID_API_KEYS.")
     if not settings.supported_demucs_models_list:

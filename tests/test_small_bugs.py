@@ -1,8 +1,9 @@
 """Fixes for the small bugs of issue #16 and the startup warnings."""
 
 import asyncio
-import logging
 import os
+import subprocess
+import sys
 import uuid
 from collections import namedtuple
 from pathlib import Path
@@ -127,13 +128,20 @@ def test_middleware_timeout_is_in_the_metrics(client, auth, monkeypatch):
 
 
 def test_security_log_lines_are_printed_one_time():
-    assert logging.getLogger("security").propagate is False
+    """python main.py loads the file as __main__, and Uvicorn imports it again as main."""
+    code = (
+        "import logging, runpy, uvicorn\n"
+        "uvicorn.run = lambda *a, **k: __import__('main')\n"
+        "runpy.run_path('main.py', run_name='__main__')\n"
+        "logging.getLogger('security').warning('one-line')\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert (result.stdout + result.stderr).count("one-line") == 1
 
 
 def test_changed_key_header_is_used_everywhere():
     """The header name is read at import, so use a new process."""
-    import subprocess
-    import sys
     code = (
         "from fastapi.testclient import TestClient; import main; c = TestClient(main.app)\n"
         "for path in ('/api/v1/models', '/api/v1/stats'):\n"

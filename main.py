@@ -45,11 +45,13 @@ logger = logging.getLogger(__name__)
 
 # Configure security logger
 security_logger = logging.getLogger("security")
-security_handler = logging.StreamHandler()
-security_handler.setFormatter(
-    logging.Formatter("%(asctime)s - SECURITY - %(levelname)s - %(message)s")
-)
-security_logger.addHandler(security_handler)
+# "python main.py" loads this file two times: as __main__ and, through Uvicorn, as main.
+if not security_logger.handlers:
+    security_handler = logging.StreamHandler()
+    security_handler.setFormatter(
+        logging.Formatter("%(asctime)s - SECURITY - %(levelname)s - %(message)s")
+    )
+    security_logger.addHandler(security_handler)
 security_logger.setLevel(logging.INFO)
 security_logger.propagate = False  # the root handler would print each line again
 

@@ -2,6 +2,7 @@
 Python client example for Music Tools API
 """
 
+import os
 import requests
 import json
 import time
@@ -12,9 +13,13 @@ from typing import Optional, Dict, Any
 class MusicToolsClient:
     """Python client for Music Tools API"""
     
-    def __init__(self, base_url: str = "http://localhost:8001"):
+    def __init__(self, base_url: str = "http://localhost:8001", api_key: Optional[str] = None):
         self.base_url = base_url.rstrip('/')
         self.session = requests.Session()
+        # The default key comes from the environment. No key is sent when it is empty.
+        api_key = api_key or os.environ.get("MUSIC_TOOLS_API_KEY")
+        if api_key:
+            self.session.headers["X-API-Key"] = api_key
     
     def health_check(self) -> Dict[str, Any]:
         """Check API health status"""

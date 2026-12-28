@@ -292,9 +292,9 @@ curl -X POST "http://localhost:8000/api/v1/separate-stems" \
   "job_id": "<UUID>",
   "stems": {
     "vocals": "/api/v1/download/<UUID>/<name>%20-%20vocals.mp3",
-    "drums": "/api/v1/download/<UUID>/<name> - drums.mp3",
-    "bass": "/api/v1/download/<UUID>/<name> - bass.mp3",
-    "other": "/api/v1/download/<UUID>/<name> - other.mp3"
+    "drums": "/api/v1/download/<UUID>/<name>%20-%20drums.mp3",
+    "bass": "/api/v1/download/<UUID>/<name>%20-%20bass.mp3",
+    "other": "/api/v1/download/<UUID>/<name>%20-%20other.mp3"
   },
   "processing_time_seconds": 0.0
 }

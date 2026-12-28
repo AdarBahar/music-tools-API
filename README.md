@@ -98,7 +98,7 @@ Omit the `stems` field to get all four stems. The response contains a `job_id` a
   "job_id": "<job id>",
   "stems": {
     "vocals": "/api/v1/download/<job id>/<file name>%20-%20vocals.mp3",
-    "drums": "/api/v1/download/<job id>/<file name> - drums.mp3",
+    "drums": "/api/v1/download/<job id>/<file name>%20-%20drums.mp3",
     "bass": null,
     "other": null
   },

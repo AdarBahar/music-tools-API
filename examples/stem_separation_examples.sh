@@ -4,6 +4,11 @@
 # This script demonstrates different Demucs models and their use cases
 
 BASE_URL="http://localhost:8001"
+# Set MUSIC_TOOLS_API_KEY in your shell if the API key checks are on.
+AUTH=()
+if [ -n "$MUSIC_TOOLS_API_KEY" ]; then
+    AUTH=(-H "X-API-Key: $MUSIC_TOOLS_API_KEY")
+fi
 AUDIO_FILE="$1"
 
 echo "🎛️ Music Tools API - Stem Separation Examples"
@@ -49,11 +54,11 @@ test_separation() {
         form_data="$form_data -F \"stems=$stems\""
     fi
     
-    echo "   curl -X POST \"$BASE_URL/api/v1/separate-stems\" $form_data"
+    echo "   curl -H \"X-API-Key: \$MUSIC_TOOLS_API_KEY\" -X POST \"$BASE_URL/api/v1/separate-stems\" $form_data"
     echo ""
     echo "   Response:"
     
-    local cmd="curl -s -X POST \"$BASE_URL/api/v1/separate-stems\" -F \"file=@$AUDIO_FILE\" -F \"model=$model\" -F \"output_format=$output_format\""
+    local cmd="curl -H \"X-API-Key: \$MUSIC_TOOLS_API_KEY\" -s -X POST \"$BASE_URL/api/v1/separate-stems\" -F \"file=@$AUDIO_FILE\" -F \"model=$model\" -F \"output_format=$output_format\""
     if [ -n "$stems" ]; then
         cmd="$cmd -F \"stems=$stems\""
     fi
@@ -73,11 +78,11 @@ test_separation() {
 
 # Get available models first
 echo "📋 Available Models:"
-curl -s "$BASE_URL/api/v1/models" | jq -r '.models[] | "   • " + .name + ": " + .description'
+curl "${AUTH[@]}" -s "$BASE_URL/api/v1/models" | jq -r '.models[] | "   • " + .name + ": " + .description'
 echo ""
 
 echo "📋 Available Formats:"
-curl -s "$BASE_URL/api/v1/formats" | jq -r '.formats[] | "   • " + .format + ": " + .description'
+curl "${AUTH[@]}" -s "$BASE_URL/api/v1/formats" | jq -r '.formats[] | "   • " + .format + ": " + .description'
 echo ""
 echo "🧪 Running Separation Tests..."
 echo ""
