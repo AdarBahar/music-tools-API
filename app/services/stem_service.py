@@ -305,14 +305,14 @@ class StemSeparationService:
             required_temp_bytes = await asyncio.to_thread(
                 self._estimate_required_temp_bytes, validated_audio_path, len(validated_stems) if validated_stems else 4
             )
-            # Ensure some space in OUTPUT_DIR for final converted stems.
-            self._ensure_disk_space(Path(self.output_dir), 256 * 1024 * 1024, label="OUTPUT_DIR")
-            
+
             # Acquire operation slot with memory check
             async with operation_limiter.acquire_operation_slot(f"stem_separation_{job_id}", estimated_memory):
-                # Check TEMP_DIR after the wait. The job before this one used space there.
+                # Check the disk after the wait. The job before this one used space in both directories.
                 if required_temp_bytes is not None:
                     self._ensure_disk_space(Path(self.temp_dir), required_temp_bytes, label="TEMP_DIR")
+                # Ensure some space in OUTPUT_DIR for final converted stems.
+                self._ensure_disk_space(Path(self.output_dir), 256 * 1024 * 1024, label="OUTPUT_DIR")
                 if before_start is not None:
                     await before_start()
                 # The wait for a slot is not processing time.

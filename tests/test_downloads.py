@@ -38,7 +38,8 @@ def test_info_route_is_reachable(client, auth, out_dir):
     r = client.get(f"/api/v1/download/{file_id}/info", headers=auth)
     assert r.status_code == 200
     assert r.json()["filename"] == "Info Song.mp3"
-    created = datetime.fromisoformat(r.json()["created_at"])
+    # Python 3.10 cannot parse the "Z" suffix.
+    created = datetime.fromisoformat(r.json()["created_at"].replace("Z", "+00:00"))
     assert created.tzinfo is not None  # an ISO 8601 time with a UTC offset, not an epoch number
     assert abs((datetime.now(timezone.utc) - created).total_seconds()) < 60
 

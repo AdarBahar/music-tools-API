@@ -16,7 +16,7 @@ The resource values below are estimates. The real needs depend on the audio leng
 
 ### Software
 
-- **Python**: 3.10 or later. The Docker image uses Python 3.10. CI runs on Python 3.12.
+- **Python**: 3.10 or later. The Docker image uses Python 3.10. CI runs on Python 3.10 and 3.12.
 - **FFmpeg**: Converts audio files. Required for a manual installation. The Docker image includes it.
 - **Redis**: Stores the rate limit counters. Optional. Without Redis, the rate limiter uses memory, and `/health` reports Redis as unhealthy.
 - **Docker** with Docker Compose: Optional. Recommended for most users.
