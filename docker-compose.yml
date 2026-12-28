@@ -84,7 +84,7 @@ services:
       - "443:443"
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
-      # SSL certificates (if using HTTPS)
+      # SSL certificates. nginx.conf needs them: Nginx does not start without cert.pem and key.pem.
       # - ./ssl:/etc/nginx/ssl:ro
     depends_on:
       - music-tools-api

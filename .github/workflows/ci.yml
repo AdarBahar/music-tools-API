@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
       - name: Install the locked dependencies
@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
       - name: Lint with the locked version of ruff
@@ -44,7 +44,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
       - name: Look for known vulnerabilities in the packages of the Docker image
@@ -70,6 +70,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Check nginx.conf
-        run: >
-          docker run --rm --add-host music-tools-api:127.0.0.1
-          --volume "$PWD/nginx.conf:/etc/nginx/nginx.conf:ro" nginx:alpine nginx -t
+        run: |
+          mkdir ssl
+          # A temporary certificate. Nginx reads the files during the check.
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
+            -keyout ssl/key.pem -out ssl/cert.pem
+          docker run --rm --add-host music-tools-api:127.0.0.1 \
+            --volume "$PWD/nginx.conf:/etc/nginx/nginx.conf:ro" \
+            --volume "$PWD/ssl:/etc/nginx/ssl:ro" nginx:alpine nginx -t

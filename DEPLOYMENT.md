@@ -80,9 +80,10 @@ VALID_API_KEYS=your-secret-key-1,your-secret-key-2
 ```
 
 ### SSL/HTTPS Setup
+Nginx does not start without a certificate. Do these steps before you start the production profile.
 1. Obtain SSL certificates
-2. Update `nginx.conf` with SSL configuration
-3. Mount certificates in `docker-compose.yml`
+2. Put them in `ssl/cert.pem` and `ssl/key.pem`. Do not commit the key.
+3. Remove the `#` before the `./ssl` volume of the `nginx` service in `docker-compose.yml`
 
 ### Monitoring
 - Health endpoint: `/health`

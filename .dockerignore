@@ -32,3 +32,6 @@ docs/
 examples/
 *.md
 !README.md
+
+# TLS certificates and keys
+ssl/

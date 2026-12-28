@@ -35,9 +35,9 @@ def test_metric_labels_use_route_templates(client, auth):
     assert 'endpoint="/download/{file_id}"' in text
     import re
     uuid_pattern = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-    series = [l for l in text.splitlines() if l.startswith("api_requests_total{")]
+    series = [line for line in text.splitlines() if line.startswith("api_requests_total{")]
     assert series
-    assert not [l for l in series if uuid_pattern.search(l)]
+    assert not [line for line in series if uuid_pattern.search(line)]
 
 
 def test_rate_limit_applies(client, auth):
