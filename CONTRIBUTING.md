@@ -33,7 +33,7 @@ Thank you for your interest in contributing to the Music Tools API! This documen
 4. **Set up environment**
    ```bash
    cp .env.example .env
-   # Set VALID_API_KEYS in .env, or set REQUIRE_API_KEY=false on your computer
+   # Set VALID_API_KEYS in .env, or set REQUIRE_API_KEY=false and API_HOST=127.0.0.1
    ```
 
 5. **Start Redis**

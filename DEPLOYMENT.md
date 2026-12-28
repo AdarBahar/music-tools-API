@@ -107,7 +107,7 @@ deploy:
 
 ### File Cleanup
 - Automatic cleanup runs every 24 hours (configurable)
-- Manual cleanup: `curl -X POST http://localhost:8001/api/v1/cleanup` (Docker port; use 8000 for a manual run)
+- Manual cleanup: `curl -H "X-API-Key: $MUSIC_TOOLS_API_KEY" -X POST http://localhost:8001/api/v1/cleanup` (Docker port; use 8000 for a manual run)
 - Files older than 48 hours are removed (configurable)
 
 ## Scaling
@@ -180,7 +180,7 @@ docker-compose logs -f music-tools-api
 curl http://localhost:8001/health
 
 # Storage stats
-curl http://localhost:8001/api/v1/stats
+curl -H "X-API-Key: $MUSIC_TOOLS_API_KEY" http://localhost:8001/api/v1/stats
 
 # Container status
 docker-compose ps

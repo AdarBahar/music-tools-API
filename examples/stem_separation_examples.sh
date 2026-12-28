@@ -58,12 +58,17 @@ test_separation() {
     echo ""
     echo "   Response:"
     
-    local cmd="curl -H \"X-API-Key: \$MUSIC_TOOLS_API_KEY\" -s -X POST \"$BASE_URL/api/v1/separate-stems\" -F \"file=@$AUDIO_FILE\" -F \"model=$model\" -F \"output_format=$output_format\""
+    # curl reads ; and , in an unquoted file name as options, so quote the name for curl.
+    local quoted_file=${AUDIO_FILE//\\/\\\\}
+    quoted_file=${quoted_file//\"/\\\"}
+    local args=(-s -X POST "$BASE_URL/api/v1/separate-stems"
+        -F "file=@\"$quoted_file\"" -F "model=$model" -F "output_format=$output_format")
     if [ -n "$stems" ]; then
-        cmd="$cmd -F \"stems=$stems\""
+        args+=(-F "stems=$stems")
     fi
-    
-    local response=$(eval $cmd)
+
+    local response
+    response=$(curl "${AUTH[@]}" "${args[@]}")
     echo "$response" | jq -r '
         if .success then
             "   ✅ Success: Job ID " + .job_id + " (Processing time: " + (.processing_time_seconds | tostring) + "s)"

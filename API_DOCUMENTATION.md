@@ -395,7 +395,7 @@ Download a converted audio file.
 Download one stem file.
 
 - `job_id`: The UUID that the stem route returned.
-- `filename`: The stem file name. Use the value from the `stems` object of the response. Encode spaces as `%20` in a URL.
+- `filename`: The stem file name. The URLs in the `stems` object of the response already have the encoded name. Use them without a change.
 - Returns 400 if the job ID is not a UUID or the file name is not valid. Returns 404 if the file does not exist.
 
 ### GET /api/v1/download/{file_id}/info

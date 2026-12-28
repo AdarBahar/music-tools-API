@@ -244,7 +244,7 @@ curl http://localhost:8000/health
 curl http://localhost:8000/docs
 
 # YouTube info (GET endpoint)
-curl "http://localhost:8000/api/v1/youtube-info?url=https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+curl -H "X-API-Key: $MUSIC_TOOLS_API_KEY" "http://localhost:8000/api/v1/youtube-info?url=https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 ```
 
 ### Run the test suite
