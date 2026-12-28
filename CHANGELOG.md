@@ -56,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A stem separation returns 500 when one of the requested stems fails. It returned a success without that stem before. The partial files are removed.
 
 ### Changed
+- The `redis` package must be version 5.0.1 or later.
 - The timeout and the metrics no longer add a task and a stream to each request.
 - The stems of one job are converted at the same time, not one after the other.
 - An upload is copied in 1 MB chunks in a worker thread. The default of `STREAMING_CHUNK_SIZE` is 1048576. It was 8192.
