@@ -119,13 +119,13 @@ sudo apt update && sudo apt upgrade -y
 ### Install the System Packages and uv
 
 ```bash
-sudo apt install build-essential nginx unzip git ffmpeg curl -y
+sudo apt install build-essential python3-dev nginx unzip git ffmpeg curl -y
 curl -LsSf https://astral.sh/uv/install.sh | sh
 source ~/.profile   # adds ~/.local/bin to the PATH
 uv --version        # must be 0.13.7 or later
 ```
 
-> **Note:** The API needs Python 3.12. If the system has a different version, `uv` downloads Python 3.12 in section 4. The package `diffq` needs the compiler from `build-essential`.
+> **Note:** The API needs Python 3.12. If the system has a different version, `uv` downloads Python 3.12 in section 4. The package `diffq` needs the compiler from `build-essential` and the headers from `python3-dev`.
 
 ---
 
@@ -704,6 +704,7 @@ The script will:
 - SSH config with `Host apitools` pointing to your server
 - `apitools` user with sudo access on the server
 - Initial deployment completed (venv created, systemd configured)
+- uv, a C compiler and the Python headers on the server (see section 2)
 
 ---
 

@@ -138,7 +138,7 @@ echo "📦 Installing dependencies..."
 cp dist-new/pyproject.toml dist-new/uv.lock dist-new/.python-version $REMOTE_APP_DIR/
 cd $REMOTE_APP_DIR
 # uv removes an environment that has a different Python version before it installs the new one.
-# If venv.old exists, an earlier run stopped before its end. Use the old environment again.
+# If venv.old exists, an earlier run stopped during the installation. Use the old environment again.
 if [ -d venv.old ]; then
     rm -rf venv
     mv venv.old venv
@@ -154,6 +154,7 @@ if ! UV_PROJECT_ENVIRONMENT=venv uv sync --frozen --no-install-project --extra a
     echo "❌ The installation of the packages failed. The code did not change."
     exit 1
 fi
+rm -rf venv.old
 cd $REMOTE_TMP
 
 # Copy new files
@@ -162,7 +163,6 @@ cp dist-new/main.py $REMOTE_APP_DIR/
 
 echo "♻️  Restarting $SERVICE_NAME service..."
 sudo systemctl restart $SERVICE_NAME
-rm -rf $REMOTE_APP_DIR/venv.old
 
 echo "⏳ Waiting for service to start..."
 sleep 3

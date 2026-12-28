@@ -106,7 +106,7 @@ uv sync --frozen --extra audio --extra cpu
 
 - The extra `audio` installs Demucs and the audio packages. Without it, the API runs, but stem separation fails.
 - The extra `cpu` installs the CPU build of torch on Linux. For a GPU, use the extra `gpu`.
-- The package `diffq` (for the `mdx_extra_q` model) has no binary for Python 3.12. The installation needs a C compiler, for example `sudo apt install build-essential`.
+- The package `diffq` (for the `mdx_extra_q` model) has no binary for Python 3.12. The installation needs a C compiler and the Python headers, for example `sudo apt install build-essential python3-dev`.
 - The lock file is for Linux and for macOS on Apple silicon. On an Intel Mac or on Windows, use Docker.
 
 ### Step 4: Activate the virtual environment
@@ -150,12 +150,13 @@ The service runs as `www-data`. If the system has no Python 3.12, uv downloads i
 
 ```bash
 cd /opt/music-tools-api
+sudo rm -rf .venv   # uv does not change the Python of an existing environment
 sudo env UV_PYTHON_INSTALL_DIR=/opt/uv-python "$(command -v uv)" sync --frozen --extra audio --extra cpu
 sudo mkdir -p uploads outputs temp .cache
 sudo chown www-data:www-data uploads outputs temp .cache
 ```
 
-Demucs stores its models in the cache directory. `XDG_CACHE_HOME` in the example sets a directory that `www-data` can write to.
+Demucs stores its models in the cache directory. `XDG_CACHE_HOME` in the example sets a directory that `www-data` can write to. For a GPU, use the extra `gpu` in place of `cpu`.
 
 Create `/etc/systemd/system/music-tools-api.service`:
 

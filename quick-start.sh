@@ -19,17 +19,17 @@ install_with_manager() {
     if command_exists apt-get; then
         echo "📦 Installing with apt-get..."
         sudo apt-get update
-        sudo apt-get install -y python3 build-essential ffmpeg redis-server
+        sudo apt-get install -y python3 python3-dev build-essential ffmpeg redis-server
         sudo systemctl start redis-server
         sudo systemctl enable redis-server
     elif command_exists yum; then
         echo "📦 Installing with yum..."
-        sudo yum install -y python3 gcc gcc-c++ ffmpeg redis
+        sudo yum install -y python3 python3-devel gcc gcc-c++ ffmpeg redis
         sudo systemctl start redis
         sudo systemctl enable redis
     elif command_exists dnf; then
         echo "📦 Installing with dnf..."
-        sudo dnf install -y python3 gcc gcc-c++ ffmpeg redis
+        sudo dnf install -y python3 python3-devel gcc gcc-c++ ffmpeg redis
         sudo systemctl start redis
         sudo systemctl enable redis
     elif command_exists brew; then
