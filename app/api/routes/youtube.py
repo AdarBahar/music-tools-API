@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from app.models.requests import YouTubeToMP3Request
-from app.models.responses import YouTubeToMP3Response, ErrorResponse
+from app.models.responses import YouTubeToMP3Response
 from app.services.youtube_service import YouTubeService
 from app.core.auth import verify_api_key
 from app.core.config import settings

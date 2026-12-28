@@ -35,7 +35,7 @@ pydantic-settings>=2.0.0
 httpx>=0.25.0
 
 # Rate limit storage
-redis>=5.0.0
+redis>=5.0.1
 
 # Rate Limiting
 slowapi>=0.1.9

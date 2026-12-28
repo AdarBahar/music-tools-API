@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 import uuid
 
-from app.api.routes.downloads import _display_name
+from app.core.filenames import display_name
 from app.models.responses import VideoMetadata
 from app.services.youtube_service import YouTubeService
 
@@ -59,6 +59,6 @@ def test_bad_ids_and_names_are_rejected(client, auth):
 
 def test_display_name_helper():
     fid = str(uuid.uuid4())
-    assert _display_name(f"{fid} - A.mp3", fid) == "A.mp3"
-    assert _display_name(f"{fid}.mp3", fid) == "audio.mp3"
-    assert _display_name("other.mp3", fid) == "other.mp3"
+    assert display_name(f"{fid} - A.mp3", fid) == "A.mp3"
+    assert display_name(f"{fid}.mp3", fid) == "audio.mp3"
+    assert display_name("other.mp3", fid) == "other.mp3"

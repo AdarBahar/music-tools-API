@@ -12,7 +12,6 @@ import pytest
 import redis.asyncio
 from prometheus_client import REGISTRY
 
-import main
 from app.core import auth as auth_module
 from app.core.config import Settings, settings
 from app.services import stem_service, youtube_service
@@ -75,7 +74,7 @@ class FakeRedis:
     async def ping(self):
         raise ConnectionError("no redis")
 
-    async def close(self):
+    async def aclose(self):
         FakeRedis.closed = True
 
 
@@ -113,14 +112,14 @@ def test_health_is_unhealthy_without_redis_and_disk(client, no_redis, monkeypatc
 
 def test_middleware_timeout_is_in_the_metrics(client, auth, monkeypatch):
     async def slow(*args):
-        await asyncio.sleep(5)
+        await asyncio.sleep(0.3)
+        return {}
 
     def timeouts():
-        # The endpoint label is different in FastAPI versions, so do not compare it.
-        return sum(s.value for m in REGISTRY.collect() for s in m.samples
-                   if s.name == "api_requests_total" and s.labels["status"] == "504")
+        return REGISTRY.get_sample_value("api_requests_total", {
+            "method": "GET", "endpoint": "/stats", "status": "504"}) or 0
 
-    monkeypatch.setattr(main, "request_timeout", lambda path: 0.05)
+    monkeypatch.setattr("app.core.middleware.request_timeout", lambda path: 0.05)
     monkeypatch.setattr("app.api.routes.downloads.run_in_threadpool", slow)
     before = timeouts()
     assert client.get("/api/v1/stats", headers=auth).status_code == 504

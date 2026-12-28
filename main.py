@@ -14,27 +14,24 @@ Features:
 
 Author: Adar Bahar
 License: MIT
-Version: 1.0.0
 """
 
 import os
 import logging
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException, Request, Depends
+from fastapi import FastAPI, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from dotenv import load_dotenv
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
+from app import __version__
 from app.api.routes import youtube, stems, downloads
 from app.core.config import settings
 from app.core.rate_limit import limiter, limit
 from app.core.cleanup import start_cleanup_scheduler
-from app.core.auth import log_security_event, verify_api_key, has_detail_access, startup_warnings
-from app.core.metrics import init_metrics, record_request, update_memory_metrics
-
-# Load environment variables
-load_dotenv()
+from app.core.auth import verify_api_key, has_detail_access, startup_warnings
+from app.core.metrics import init_metrics
+from app.core.middleware import ObservabilityMiddleware, TimeoutMiddleware
 
 # Configure logging
 logging.basicConfig(
@@ -108,7 +105,7 @@ app = FastAPI(
     - Automatic file cleanup
     - Comprehensive error handling
     """,
-    version="1.0.0",
+    version=__version__,
     contact={
         "name": "Adar Bahar",
         "url": "https://github.com/AdarBahar/music-tools-api",
@@ -139,122 +136,9 @@ if limiter:
     app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
     logger.info("Rate limiting middleware configured")
 
-def _metrics_endpoint(request: Request) -> str:
-    """Return the route template (for example /api/v1/download/{file_id}).
-
-    The raw path has an ID in it. A label with an ID creates a new series
-    for each request, so memory use grows without limit.
-    """
-    route = request.scope.get("route")
-    path = getattr(route, "path", None)
-    return path if path else "unmatched"
-
-
-# Extra seconds for a route whose service has its own time limit.
-SERVICE_TIMEOUT_GRACE = 30
-
-
-def request_timeout(path: str) -> int:
-    """Return the time limit in seconds for a request path."""
-    if "/separate-stems" in path:
-        # The time limit of the service starts after the wait for a free slot.
-        return (settings.STEM_SEPARATION_TIMEOUT + settings.OPERATION_WAIT_SECONDS
-                + SERVICE_TIMEOUT_GRACE)
-    if "/youtube-info" in path:
-        return settings.YOUTUBE_DOWNLOAD_TIMEOUT
-    if "/youtube-to-mp3" in path:
-        # The service stops the job at the limit. Give it time to send its own 504.
-        return settings.YOUTUBE_DOWNLOAD_TIMEOUT + SERVICE_TIMEOUT_GRACE
-    if "/health" in path or "/api/v1/stats" in path:
-        return 30  # Short timeout for health/info endpoints
-    return settings.API_REQUEST_TIMEOUT
-
-
-# Add timeout middleware for API requests
-@app.middleware("http")
-async def timeout_middleware(request: Request, call_next):
-    """Middleware for request timeouts"""
-    import asyncio
-    from fastapi.responses import JSONResponse
-
-    path = request.url.path
-    timeout = request_timeout(path)
-
-    try:
-        response = await asyncio.wait_for(
-            call_next(request),
-            timeout=timeout
-        )
-        return response
-    except asyncio.TimeoutError:
-        logger.warning(f"Request timeout ({timeout}s) for {request.method} {path}")
-        return JSONResponse(
-            status_code=504,
-            content={
-                "success": False,
-                "error": f"Request timeout after {timeout} seconds",
-                "timeout_seconds": timeout
-            }
-        )
-
-
-# One middleware does metrics, security event logging and bad request logging.
-# Each @app.middleware("http") layer adds overhead to every request, so these
-# three jobs share one layer. The last registered layer is the outer one, so this
-# layer also records the 504 of timeout_middleware.
-@app.middleware("http")
-async def observability_middleware(request: Request, call_next):
-    """Collect request metrics and log security events and bad requests"""
-    import time
-
-    start_time = time.time()
-
-    # Refresh memory metrics. The function limits how often it does real work.
-    update_memory_metrics()
-
-    try:
-        response = await call_next(request)
-    except Exception as e:
-        record_request(request.method, _metrics_endpoint(request), 500, time.time() - start_time)
-        # Log security-related exceptions
-        await log_security_event(
-            request,
-            "request_error",
-            {"endpoint": str(request.url), "error": str(e)}
-        )
-        raise
-
-    record_request(
-        request.method, _metrics_endpoint(request), response.status_code, time.time() - start_time
-    )
-
-    # Log authentication events
-    if response.status_code == 401:
-        await log_security_event(
-            request,
-            "authentication_failure",
-            {"endpoint": str(request.url), "method": request.method}
-        )
-
-    # Extra context for 400/422 on stem uploads. Narrow on purpose, to avoid noisy logs.
-    path = request.url.path
-    if path == "/api/v1/separate-stems" and response.status_code in (400, 422):
-        headers = request.headers
-        logging.getLogger("uvicorn.error").warning(
-            "Bad request to %s %s (status=%s, http=%s, ct=%s, cl=%s, te=%s, origin=%s, ua=%s, xff=%s)",
-            request.method,
-            path,
-            response.status_code,
-            request.scope.get("http_version"),
-            headers.get("content-type"),
-            headers.get("content-length"),
-            headers.get("transfer-encoding"),
-            headers.get("origin"),
-            headers.get("user-agent"),
-            headers.get("x-forwarded-for"),
-        )
-
-    return response
+# The last middleware is the outer one, so the metrics also have the 504 of the timeout.
+app.add_middleware(TimeoutMiddleware)
+app.add_middleware(ObservabilityMiddleware)
 
 
 # Include API routes
@@ -284,7 +168,7 @@ async def root(request: Request):
     return {
         "name": "Music Tools API",
         "description": "Standalone audio processing service for YouTube to MP3 conversion and AI-powered stem separation",
-        "version": "1.0.0",
+        "version": __version__,
         "status": "running",
         "documentation": documentation,
         "endpoints": {
@@ -339,7 +223,7 @@ async def health_check(request: Request):
         "status": "healthy",
         "service": "music-tools-api",
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "version": "1.0.0",
+        "version": __version__,
         "checks": {}
     }
     
@@ -354,7 +238,7 @@ async def health_check(request: Request):
             try:
                 await redis_client.ping()
             finally:
-                await redis_client.close()
+                await redis_client.aclose()
             health_status["checks"]["redis"] = {
                 "status": "healthy",
                 "url": _redact_url(settings.REDIS_URL)

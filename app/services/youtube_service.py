@@ -15,7 +15,7 @@ import yt_dlp
 from yt_dlp.utils import DownloadCancelled, DownloadError, ExtractorError
 
 from app.core.config import settings
-from app.core.filenames import truncate_utf8
+from app.core.filenames import display_name, truncate_utf8
 from app.models.responses import VideoMetadata
 
 logger = logging.getLogger(__name__)
@@ -192,9 +192,6 @@ class YouTubeService:
                 # The stored name starts with file_id so the download route can find it.
                 final_filename = self._generate_filename(metadata, file_id, audio_format)
                 final_path = self.output_dir / final_filename
-                display_filename = final_filename[len(file_id):].lstrip(" -")
-                if not display_filename or display_filename.startswith("."):
-                    display_filename = f"audio{display_filename}"
                 
                 # Ensure output directory exists
                 self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -208,7 +205,7 @@ class YouTubeService:
                 return {
                     'success': True,
                     'file_id': file_id,
-                    'filename': display_filename,
+                    'filename': display_name(final_filename, file_id),
                     'file_path': final_path,
                     'file_size_mb': round(file_size_mb, 2),
                     'metadata': metadata

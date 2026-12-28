@@ -2,7 +2,6 @@
 File upload validation utilities
 """
 
-import os
 import logging
 from pathlib import Path
 from typing import Tuple, Optional
@@ -20,19 +19,6 @@ class UploadValidationError(Exception):
 
 class FileUploadValidator:
     """Comprehensive file upload validation"""
-    
-    # Audio file magic numbers (first few bytes)
-    AUDIO_SIGNATURES = {
-        b'\xFF\xFB': 'MP3',
-        b'\xFF\xF3': 'MP3',
-        b'\xFF\xF2': 'MP3',
-        b'RIFF': 'WAV',
-        b'fLaC': 'FLAC',
-        b'\x00\x00\x00\x20ftypM4A': 'M4A',
-        b'\x00\x00\x00\x18ftypmp42': 'M4A',
-        b'OggS': 'OGG',
-        b'\x30\x26\xB2\x75\x8E\x66\xCF\x11': 'WMA'
-    }
     
     def __init__(self):
         self.max_size_bytes = settings.MAX_FILE_SIZE_BYTES
@@ -125,9 +111,8 @@ class FileUploadValidator:
             UploadValidationError: If content validation fails
         """
         try:
-            # Save current position
-            current_pos = await file.seek(0)
-            
+            await file.seek(0)
+
             # Read first 32 bytes for magic number detection
             header = await file.read(32)
             
@@ -145,8 +130,8 @@ class FileUploadValidator:
                 header_hex = header[:16].hex() if header else "empty"
                 logger.warning(f"Unknown file signature: {header_hex}")
                 raise UploadValidationError(
-                    f"File does not appear to be a valid audio file. "
-                    f"Please upload MP3, WAV, FLAC, M4A, or other supported audio formats."
+                    "File does not appear to be a valid audio file. "
+                    "Please upload MP3, WAV, FLAC, M4A, or other supported audio formats."
                 )
             
             logger.debug(f"File content validation passed: detected {detected_type} format")
@@ -215,46 +200,3 @@ class FileUploadValidator:
 
 # Global validator instance
 upload_validator = FileUploadValidator()
-
-
-def validate_file_extension(filename: str) -> bool:
-    """
-    Quick file extension validation utility
-    
-    Args:
-        filename: Name of file to validate
-        
-    Returns:
-        True if extension is allowed
-    """
-    if not filename:
-        return False
-    
-    file_ext = Path(filename).suffix.lower()
-    return file_ext in [ext.lower() for ext in settings.ALLOWED_AUDIO_EXTENSIONS]
-
-
-def get_content_type_from_extension(filename: str) -> str:
-    """
-    Get appropriate content type from file extension
-    
-    Args:
-        filename: Name of file
-        
-    Returns:
-        MIME type string
-    """
-    ext = Path(filename).suffix.lower() if filename else ""
-    
-    ext_to_mime = {
-        ".mp3": "audio/mpeg",
-        ".wav": "audio/wav",
-        ".flac": "audio/flac",
-        ".m4a": "audio/mp4",
-        ".aac": "audio/aac",
-        ".ogg": "audio/ogg",
-        ".opus": "audio/opus",
-        ".wma": "audio/x-ms-wma"
-    }
-    
-    return ext_to_mime.get(ext, "application/octet-stream")

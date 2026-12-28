@@ -16,10 +16,10 @@ docker compose up                                   # API :8001, Redis :6380, Ng
 
 ## Layout
 
-- `main.py`: the app, the middleware, `/health` and `/metrics`.
+- `main.py`: the app, `/health` and `/metrics`.
 - `app/api/routes/`: `youtube.py`, `stems.py`, `downloads.py`.
 - `app/services/`: `youtube_service.py` (yt-dlp) and `stem_service.py` (Demucs in a subprocess).
-- `app/core/`: `config.py`, `auth.py`, `rate_limit.py`, `upload_validation.py`, `memory_management.py`, `filenames.py`, `metrics.py`, `cleanup.py`.
+- `app/core/`: `config.py`, `auth.py`, `rate_limit.py`, `upload_validation.py`, `memory_management.py`, `middleware.py`, `filenames.py`, `metrics.py`, `cleanup.py`.
 - `app/models/`: the Pydantic request and response models.
 - `tests/`: the pytest suite. `tests/conftest.py` sets the environment before the app imports.
 - `docs/`: old reports. `.codeagent/current/known_issues.md` lists the open problems.
@@ -35,6 +35,7 @@ docker compose up                                   # API :8001, Redis :6380, Ng
 - **Secrets:** compare keys with `hmac.compare_digest`. `/metrics` needs an API key. `/health` shows details only with a valid key.
 - **Settings:** add each new setting to `app/core/config.py` and to `.env.example`. Never write a secret value in a file.
 - **Pydantic:** use the V2 style (`field_validator`, `model_validator`, `SettingsConfigDict`).
+- **Middleware:** write it as a pure ASGI class in `app/core/middleware.py`. Do not use `@app.middleware("http")`.
 
 ## Tests
 

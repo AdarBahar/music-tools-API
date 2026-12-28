@@ -2,7 +2,6 @@
 Configuration settings for the Music Tools API Service
 """
 
-import os
 from pathlib import Path
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -104,7 +103,6 @@ class Settings(BaseSettings):
     YOUTUBE_DOWNLOAD_TIMEOUT: int = 600  # 10 minutes for one YouTube download, in total
     YOUTUBE_SOCKET_TIMEOUT: int = 30  # Longest wait for one network operation of yt-dlp
     STEM_SEPARATION_TIMEOUT: int = 1800  # 30 minutes for stem separation
-    FILE_UPLOAD_TIMEOUT: int = 300  # 5 minutes for file uploads
     
     # Background Tasks
     REDIS_URL: str = "redis://localhost:6379/0"

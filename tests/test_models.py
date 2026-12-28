@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.models.requests import StemSeparationRequest, YouTubeToMP3Request
+from app.models.requests import YouTubeToMP3Request
 
 
 def test_youtube_request_accepts_known_hosts():
@@ -22,17 +22,10 @@ def test_youtube_request_rejects_unknown_audio_format():
         YouTubeToMP3Request(url="https://youtu.be/abc", audio_format="exe")
 
 
-def test_stem_request_defaults_to_all_stems():
-    assert StemSeparationRequest().stems is None
-
-
-def test_stem_request_accepts_valid_stems():
-    assert StemSeparationRequest(stems=["vocals", "drums"]).stems == ["vocals", "drums"]
-
-
-@pytest.mark.parametrize("field,value", [("stems", ["guitar"]),
+@pytest.mark.parametrize("field,value", [("stems", "guitar"),
                                          ("model", "no_such_model"),
                                          ("output_format", "exe")])
-def test_stem_request_rejects_bad_values(field, value):
-    with pytest.raises(ValidationError):
-        StemSeparationRequest(**{field: value})
+def test_stem_route_rejects_bad_values(client, auth, field, value):
+    r = client.post("/api/v1/separate-stems", headers=auth, data={field: value},
+                    files={"file": ("a.wav", b"RIFF\x24\x00\x00\x00WAVE" + b"\x00" * 64, "audio/wav")})
+    assert r.status_code == 400

@@ -4,8 +4,7 @@ Stem separation API routes
 
 import os
 import logging
-import tempfile
-from typing import Optional, List
+from typing import Optional
 from urllib.parse import quote
 import anyio
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends, Request
@@ -19,9 +18,9 @@ from app.services.stem_service import (
     StemSeparationService, SecurityError, InsufficientStorageError, ClientDisconnectedError
 )
 from app.core.auth import verify_api_key
-from app.core.cleanup import temp_file_manager, cleanup_file
+from app.core.cleanup import temp_file_manager
 from app.core.memory_management import (
-    memory_monitor, streaming_handler, operation_limiter, OperationLimitError
+    memory_monitor, streaming_handler, OperationLimitError
 )
 from app.core.metrics import MetricsContext
 from app.core.upload_validation import upload_validator
@@ -34,7 +33,7 @@ router = APIRouter(route_class=guarded_route(upload_body_limit))
 
 async def _client_left(request: Request) -> bool:
     """Return True if the client disconnected. Call it after the body is read."""
-    # request.is_disconnected() does not see the disconnect behind the HTTP middleware.
+    # Skip the messages that are left before the disconnect. Do not wait longer than 0.1 s.
     with anyio.move_on_after(0.1):
         while (await request.receive())["type"] != "http.disconnect":
             pass

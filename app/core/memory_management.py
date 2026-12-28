@@ -12,10 +12,9 @@ import time
 import logging
 import tempfile
 from pathlib import Path
-from typing import Optional, Dict, Any, AsyncGenerator
+from typing import Dict, Any
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-import resource
 
 from .config import settings
 
@@ -89,14 +88,6 @@ class MemoryMonitor:
             return True
             
         return False
-    
-    def force_cleanup(self):
-        """Force garbage collection and cleanup"""
-        try:
-            gc.collect()
-            logger.debug("Forced garbage collection completed")
-        except Exception as e:
-            logger.error(f"Error during forced cleanup: {e}")
 
 
 class StreamingFileHandler:
@@ -152,19 +143,6 @@ class ProcessResourceManager:
     def __init__(self):
         self.active_processes: Dict[int, Dict[str, Any]] = {}
         self.memory_monitor = MemoryMonitor()
-    
-    def set_process_limits(self, memory_limit_mb: int = None):
-        """Set resource limits for current process"""
-        if memory_limit_mb is None:
-            memory_limit_mb = settings.PROCESS_MEMORY_LIMIT_MB
-        
-        try:
-            # Set memory limit (in bytes)
-            memory_limit_bytes = memory_limit_mb * 1024 * 1024
-            resource.setrlimit(resource.RLIMIT_AS, (memory_limit_bytes, memory_limit_bytes))
-            logger.debug(f"Set process memory limit: {memory_limit_mb}MB")
-        except Exception as e:
-            logger.warning(f"Failed to set process memory limit: {e}")
     
     def monitor_process(self, process, operation_name: str):
         """Monitor a subprocess for memory usage"""

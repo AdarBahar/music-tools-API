@@ -4,8 +4,6 @@ Python client example for Music Tools API
 
 import os
 import requests
-import json
-import time
 from pathlib import Path
 from typing import Optional, Dict, Any
 
@@ -147,18 +145,6 @@ class MusicToolsClient:
     def get_file_info(self, file_id: str) -> Dict[str, Any]:
         """Get information about a file"""
         response = self.session.get(f"{self.base_url}/api/v1/download/{file_id}/info")
-        response.raise_for_status()
-        return response.json()
-    
-    def get_available_models(self) -> Dict[str, Any]:
-        """Get available Demucs models"""
-        response = self.session.get(f"{self.base_url}/api/v1/models")
-        response.raise_for_status()
-        return response.json()
-    
-    def get_supported_formats(self) -> Dict[str, Any]:
-        """Get supported output formats"""
-        response = self.session.get(f"{self.base_url}/api/v1/formats")
         response.raise_for_status()
         return response.json()
     
