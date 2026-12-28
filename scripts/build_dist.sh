@@ -2,8 +2,8 @@
 # Build script for Music Tools API deployment package
 set -e
 
-# Clean previous build
-rm -rf dist
+# Clean previous build. zip keeps the files of an old archive, for example .env.
+rm -rf dist music-tools-api-dist.zip
 mkdir dist
 
 # Copy source code and essentials

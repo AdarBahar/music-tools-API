@@ -19,17 +19,17 @@ install_with_manager() {
     if command_exists apt-get; then
         echo "📦 Installing with apt-get..."
         sudo apt-get update
-        sudo apt-get install -y python3 python3-pip python3-venv ffmpeg redis-server
+        sudo apt-get install -y python3 build-essential ffmpeg redis-server
         sudo systemctl start redis-server
         sudo systemctl enable redis-server
     elif command_exists yum; then
         echo "📦 Installing with yum..."
-        sudo yum install -y python3 python3-pip ffmpeg redis
+        sudo yum install -y python3 gcc gcc-c++ ffmpeg redis
         sudo systemctl start redis
         sudo systemctl enable redis
     elif command_exists dnf; then
         echo "📦 Installing with dnf..."
-        sudo dnf install -y python3 python3-pip ffmpeg redis
+        sudo dnf install -y python3 gcc gcc-c++ ffmpeg redis
         sudo systemctl start redis
         sudo systemctl enable redis
     elif command_exists brew; then
@@ -91,6 +91,12 @@ if command_exists docker && command_exists docker-compose; then
 elif command_exists python3; then
     echo "✅ Python 3 found"
     
+    if ! command_exists uv; then
+        echo "❌ uv is not installed. It installs Python 3.12 and the packages."
+        echo "   Install it from https://docs.astral.sh/uv and run this script again."
+        exit 1
+    fi
+
     # Check for other dependencies
     missing_deps=()
     
@@ -118,20 +124,10 @@ elif command_exists python3; then
     echo ""
     echo "🚀 Starting with manual installation..."
     
-    # Create virtual environment
-    if [ ! -d "venv" ]; then
-        echo "📦 Creating virtual environment..."
-        python3 -m venv venv
-    fi
-    
-    # Activate virtual environment
-    echo "🔧 Activating virtual environment..."
-    source venv/bin/activate
-    
-    # Install dependencies
+    # Install the versions of uv.lock into .venv
     echo "📥 Installing Python dependencies..."
-    pip install --upgrade uv
-    uv sync --frozen --active --inexact --no-install-project --extra audio --extra cpu
+    uv sync --frozen --extra audio --extra cpu
+    source .venv/bin/activate
     
     # Copy environment file
     if [ ! -f .env ]; then

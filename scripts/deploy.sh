@@ -47,13 +47,6 @@ echo ""
 echo -e "${YELLOW}[1/6] Creating distribution tarball...${NC}"
 cd "$PROJECT_DIR"
 
-# The server installs the exact versions of uv.lock with pip.
-command -v uv >/dev/null || { echo -e "${RED}uv is not installed. See https://docs.astral.sh/uv${NC}"; exit 1; }
-{
-    echo "--extra-index-url https://download.pytorch.org/whl/cpu"
-    uv export --frozen --quiet --no-emit-project --no-hashes --extra audio --extra cpu
-} > requirements.txt
-
 # Create tarball with required files only (exclude venv, __pycache__, etc.)
 tar -czf "$TARBALL_NAME" \
     --exclude='venv' \
@@ -73,7 +66,8 @@ tar -czf "$TARBALL_NAME" \
     --exclude='share' \
     --exclude='.codeagent' \
     main.py \
-    requirements.txt \
+    pyproject.toml \
+    uv.lock \
     app/ \
     2>/dev/null || {
         echo -e "${RED}Failed to create tarball${NC}"
@@ -102,7 +96,7 @@ if [ -d "/var/www/apitools/app" ]; then
     echo "📦 Backing up current deployment..."
     cp -r /var/www/apitools/app "$BACKUP_DIR/" 2>/dev/null || true
     cp /var/www/apitools/main.py "$BACKUP_DIR/" 2>/dev/null || true
-    cp /var/www/apitools/requirements.txt "$BACKUP_DIR/" 2>/dev/null || true
+    cp /var/www/apitools/{pyproject.toml,uv.lock,requirements.txt} "$BACKUP_DIR/" 2>/dev/null || true
     echo "   Backup saved to: $BACKUP_DIR"
 else
     echo "   No existing deployment to backup"
@@ -120,6 +114,10 @@ echo -e "${YELLOW}[4/6] Deploying on server...${NC}"
 ssh "$SERVER" << EOF
 set -e
 
+# uv installs Python 3.12 and the versions of uv.lock.
+export PATH="\$HOME/.local/bin:\$PATH"
+command -v uv >/dev/null || { echo "❌ uv is not installed on the server. Nothing changed."; exit 1; }
+
 echo "📦 Extracting tarball..."
 cd $REMOTE_TMP
 rm -rf dist-new
@@ -134,21 +132,14 @@ mkdir -p $REMOTE_APP_DIR/temp
 mkdir -p $REMOTE_APP_DIR/uploads
 mkdir -p $REMOTE_APP_DIR/logs
 
+# Install the packages before the code, so an error here does not leave new code with old packages
+echo "📦 Installing dependencies..."
+cp dist-new/pyproject.toml dist-new/uv.lock $REMOTE_APP_DIR/
+(cd $REMOTE_APP_DIR && UV_PROJECT_ENVIRONMENT=venv uv sync --frozen --no-install-project --extra audio --extra cpu)
+
 # Copy new files
 cp -r dist-new/app/* $REMOTE_APP_DIR/app/
 cp dist-new/main.py $REMOTE_APP_DIR/
-cp dist-new/requirements.txt $REMOTE_APP_DIR/
-
-# Install/update dependencies if requirements changed
-echo "📦 Checking dependencies..."
-cd $REMOTE_APP_DIR
-if [ -f venv/bin/pip ]; then
-    source venv/bin/activate
-    pip install -r requirements.txt --quiet
-    deactivate
-else
-    echo "⚠️  Virtual environment not found - skipping pip install"
-fi
 
 echo "♻️  Restarting $SERVICE_NAME service..."
 sudo systemctl restart $SERVICE_NAME
@@ -201,7 +192,7 @@ echo ""
 
 # Cleanup local tarball
 echo "🧹 Cleaning up..."
-rm -f "$PROJECT_DIR/$TARBALL_NAME" "$PROJECT_DIR/requirements.txt"
+rm -f "$PROJECT_DIR/$TARBALL_NAME"
 echo -e "${GREEN}✅ Cleanup complete${NC}"
 echo ""
 

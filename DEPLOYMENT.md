@@ -29,7 +29,7 @@ The Compose file maps the API to host port 8001.
 
 ### Prerequisites
 - Python 3.12 or later
-- uv (https://docs.astral.sh/uv)
+- uv 0.14.0 or later (https://docs.astral.sh/uv)
 - FFmpeg
 - Redis (optional; stores the rate limit counters)
 

@@ -75,4 +75,4 @@ Key environment variables (see `.env` file):
 
 - **Minimum**: 2GB RAM, 2 CPU cores, 10GB storage
 - **Recommended**: 4GB RAM, 4 CPU cores, 50GB storage
-- **GPU**: Optional. The Docker image is CPU-only and the code sets no device. Demucs uses CUDA only when the PyTorch build and the host support it.
+- **GPU**: Optional. The Docker image has the CPU build of torch by default. `TORCH_VARIANT=gpu` selects the CUDA build. The code sets no device. Demucs uses CUDA only when the PyTorch build and the host support it.

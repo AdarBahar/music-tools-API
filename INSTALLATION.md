@@ -100,7 +100,7 @@ cd music-tools-API
 
 ### Step 3: Install the Python packages
 
-Install [uv](https://docs.astral.sh/uv). It installs the exact versions of `uv.lock` into `.venv`.
+Install [uv](https://docs.astral.sh/uv) 0.14.0 or later. It installs the exact versions of `uv.lock` into `.venv`.
 
 ```bash
 uv sync --frozen --extra audio --extra cpu
@@ -109,7 +109,7 @@ uv sync --frozen --extra audio --extra cpu
 - The extra `audio` installs Demucs and the audio packages. Without it, the API runs, but stem separation fails.
 - The extra `cpu` installs the CPU build of torch on Linux. For a GPU, use the extra `gpu`.
 - The package `diffq` (for the `mdx_extra_q` model) has no binary for Python 3.12. The installation needs a C compiler, for example `sudo apt install build-essential`.
-- The lock file is for Linux and for macOS on Apple silicon. On other systems, use `pip install ".[audio]"` in a virtual environment. The versions are then not locked.
+- The lock file is for Linux and for macOS on Apple silicon. On an Intel Mac or on Windows, use Docker.
 
 ### Step 4: Activate the virtual environment
 
@@ -146,11 +146,7 @@ For a production server, use the steps in [DEPLOYMENT.md](DEPLOYMENT.md). The ma
 
 ### Run without Docker under systemd
 
-Use an ASGI server for the process. The example below uses Gunicorn with the Uvicorn worker. Install both packages in the virtual environment first:
-
-```bash
-pip install gunicorn uvicorn
-```
+The example uses the locked version of Uvicorn with four worker processes. Each process has its own `MAX_CONCURRENT_OPERATIONS` limit.
 
 Create `/etc/systemd/system/music-tools-api.service`:
 
@@ -165,7 +161,7 @@ User=www-data
 Group=www-data
 WorkingDirectory=/opt/music-tools-api
 Environment=PATH=/opt/music-tools-api/.venv/bin:/usr/bin
-ExecStart=/opt/music-tools-api/.venv/bin/gunicorn main:app -w 4 -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000
+ExecStart=/opt/music-tools-api/.venv/bin/uvicorn main:app --workers 4 --host 0.0.0.0 --port 8000
 Restart=always
 
 [Install]
