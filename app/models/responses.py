@@ -2,9 +2,9 @@
 Pydantic models for API responses
 """
 
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any
 from datetime import datetime
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 class VideoMetadata(BaseModel):
@@ -55,21 +55,6 @@ class DownloadInfo(BaseModel):
     file_size_mb: float
     content_type: str
     created_at: datetime  # UTC, ISO 8601 in the JSON output
-
-
-class ErrorResponse(BaseModel):
-    """Standard error response model"""
-    success: bool = False
-    error: str
-    details: Optional[Dict[str, Any]] = None
-
-
-class HealthResponse(BaseModel):
-    """Health check response model"""
-    status: str
-    service: str
-    version: Optional[str] = None
-    uptime_seconds: Optional[float] = None
 
 
 class StatsResponse(BaseModel):

@@ -4,8 +4,6 @@ Example script to test the Music Tools API
 
 import os
 import requests
-import json
-import time
 from pathlib import Path
 
 # API base URL

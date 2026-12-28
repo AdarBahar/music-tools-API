@@ -2,12 +2,10 @@
 File cleanup utilities for managing temporary files and old downloads
 """
 
-import os
 import time
 import logging
 import threading
 from pathlib import Path
-from typing import List, Optional
 from contextlib import asynccontextmanager
 
 from .config import settings
@@ -191,46 +189,3 @@ async def temp_file_manager(file_path: str):
                 logger.debug(f"Cleaned up temporary file: {file_path}")
         except Exception as e:
             logger.warning(f"Failed to cleanup temporary file {file_path}: {e}")
-
-
-def cleanup_file(file_path: str) -> bool:
-    """
-    Immediately cleanup a single file
-    
-    Args:
-        file_path: Path to file to cleanup
-        
-    Returns:
-        True if cleanup successful, False otherwise
-    """
-    try:
-        file_path_obj = Path(file_path)
-        if file_path_obj.exists():
-            file_path_obj.unlink(missing_ok=True)
-            logger.debug(f"Cleaned up file: {file_path}")
-            return True
-        return True  # File doesn't exist, consider it cleaned
-    except Exception as e:
-        logger.warning(f"Failed to cleanup file {file_path}: {e}")
-        return False
-
-
-def cleanup_files(file_paths: List[str]) -> int:
-    """
-    Cleanup multiple files immediately
-    
-    Args:
-        file_paths: List of file paths to cleanup
-        
-    Returns:
-        Number of files successfully cleaned up
-    """
-    cleaned_count = 0
-    for file_path in file_paths:
-        if cleanup_file(file_path):
-            cleaned_count += 1
-    
-    if cleaned_count > 0:
-        logger.info(f"Cleaned up {cleaned_count}/{len(file_paths)} files")
-    
-    return cleaned_count

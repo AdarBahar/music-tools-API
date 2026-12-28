@@ -2,35 +2,23 @@
 File download API routes
 """
 
-import os
 import uuid
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
-from fastapi import APIRouter, HTTPException, Response, Depends, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import APIRouter, HTTPException, Depends, Request
+from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.core.rate_limit import limit
+from app.core.filenames import display_name
 from app.core.cleanup import get_directory_stats, cleanup_all_directories
 from app.models.responses import DownloadInfo, StatsResponse
 from app.core.auth import verify_api_key
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
-
-
-def _display_name(stored_name: str, file_id: str) -> str:
-    """Remove the "<file_id> - " storage prefix from the name the user sees."""
-    file_id = str(uuid.UUID(file_id))  # the stored name has the canonical form
-    if not stored_name.startswith(file_id):
-        return stored_name
-    name = stored_name[len(file_id):].lstrip(" -")
-    if not name or name.startswith("."):
-        name = f"audio{name}"
-    return name
 
 
 def _find_stored_files(file_id: str, output_dir: Path) -> list:
@@ -144,11 +132,10 @@ async def download_file(request: Request, file_id: str):
         # Determine content type based on file extension
         content_type = _get_content_type(file_path.suffix)
 
-        display_name = _display_name(file_path.name, file_id)
 
         return FileResponse(
             path=str(file_path),
-            filename=display_name,
+            filename=display_name(file_path.name, file_id),
             media_type=content_type
         )
 
@@ -197,7 +184,7 @@ async def get_file_info(request: Request, file_id: str) -> DownloadInfo:
 
         return DownloadInfo(
             file_id=file_id,
-            filename=_display_name(file_path.name, file_id),
+            filename=display_name(file_path.name, file_id),
             file_size_mb=round(file_stats.st_size / (1024 * 1024), 2),
             content_type=_get_content_type(file_path.suffix),
             created_at=datetime.fromtimestamp(file_stats.st_mtime, tz=timezone.utc)

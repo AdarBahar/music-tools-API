@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+- The setting `FILE_UPLOAD_TIMEOUT`. It had no effect.
+- The API does not copy the variables of `.env` into its process environment. The settings of the API still come from `.env`. Set a variable for yt-dlp, Demucs or a proxy (for example `HTTPS_PROXY`) in the environment of the service.
+
 ### Security
 - **BREAKING**: `.env.example` has `REQUIRE_API_KEY=true` and no keys. A new installation refuses requests until you set `VALID_API_KEYS`. An existing `.env` file does not change.
 - The API writes a warning to the log at startup when the API key checks are off and `API_HOST` is not a loopback address, and when the checks are on without a key.
@@ -52,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A stem separation returns 500 when one of the requested stems fails. It returned a success without that stem before. The partial files are removed.
 
 ### Changed
+- The timeout and the metrics no longer add a task and a stream to each request.
 - The stems of one job are converted at the same time, not one after the other.
 - An upload is copied in 1 MB chunks in a worker thread. The default of `STREAMING_CHUNK_SIZE` is 1048576. It was 8192.
 - **BREAKING**: The default of `MAX_CONCURRENT_OPERATIONS` is 1 in each API process. It was 3. Set it in `.env` to run more stem separations at the same time.

@@ -3,17 +3,14 @@ Authentication and authorization utilities
 """
 
 import logging
-import hashlib
 import hmac
 import ipaddress
 from typing import Optional
 from fastapi import HTTPException, Header, Request
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
-security = HTTPBearer(auto_error=False)
 
 
 class AuthenticationError(HTTPException):
@@ -116,25 +113,3 @@ async def log_security_event(request: Request, event_type: str, details: dict):
         user_agent,
         details
     )
-
-
-async def get_client_identifier(request: Request) -> str:
-    """
-    Get a client identifier for rate limiting
-
-    Args:
-        request: FastAPI request object
-
-    Returns:
-        str: Client identifier (IP or hashed API key)
-    """
-    # If using API key, use a hash of the key as identifier
-    api_key = request.headers.get("X-API-Key")
-    if api_key and settings.REQUIRE_API_KEY:
-        # Use SHA256 hash of the full key for rate limiting
-        key_hash = hashlib.sha256(api_key.encode()).hexdigest()[:16]
-        return f"api_key:{key_hash}"
-
-    # Fallback to IP address
-    client_ip = getattr(request.client, 'host', 'unknown') if request.client else 'unknown'
-    return f"ip:{client_ip}"

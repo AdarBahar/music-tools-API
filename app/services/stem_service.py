@@ -568,8 +568,6 @@ class StemSeparationService:
                 cmd.extend(["-codec:a", "libmp3lame", "-b:a", "192k"])
             elif validated_format == "flac":
                 cmd.extend(["-codec:a", "flac"])
-            elif validated_format == "m4a":
-                cmd.extend(["-codec:a", "aac", "-b:a", "192k"])
             else:
                 # This should never happen due to validation, but be safe
                 logger.error(f"Unsupported format after validation: {validated_format}")
@@ -588,7 +586,7 @@ class StemSeparationService:
                 )
                 
                 # Monitor process memory
-                process_manager.monitor_process(process, f"ffmpeg_conversion")
+                process_manager.monitor_process(process, "ffmpeg_conversion")
                 
                 try:
                     stdout, stderr = process.communicate(timeout=300)  # 5 minute timeout
@@ -612,74 +610,3 @@ class StemSeparationService:
         except Exception as e:
             logger.error(f"Error converting audio: {e}")
             return False
-
-    def _convert_audio_format(self, input_file: str, output_file: str, format: str) -> bool:
-        """
-        Convert audio file to specified format using ffmpeg with security validation
-        
-        Args:
-            input_file: Input file path
-            output_file: Output file path  
-            format: Target format
-            
-        Returns:
-            True if conversion successful, False otherwise
-        """
-        try:
-            # Security validation - CRITICAL for preventing command injection
-            validated_input = self._validate_file_path(input_file, must_exist=True)
-            validated_output = self._validate_file_path(output_file, must_exist=False)
-            validated_format = self._validate_output_format(format)
-            
-            # Ensure output directory exists
-            validated_output.parent.mkdir(parents=True, exist_ok=True)
-            
-            # Build command with validated parameters only
-            cmd = ["ffmpeg", "-i", str(validated_input), "-y"]  # -y to overwrite
-            
-            # Add format-specific options (whitelist approach)
-            if validated_format == "mp3":
-                cmd.extend(["-codec:a", "libmp3lame", "-b:a", "192k"])
-            elif validated_format == "flac":
-                cmd.extend(["-codec:a", "flac"])
-            elif validated_format == "m4a":
-                cmd.extend(["-codec:a", "aac", "-b:a", "192k"])
-            else:
-                # This should never happen due to validation, but be safe
-                logger.error(f"Unsupported format after validation: {validated_format}")
-                return False
-            
-            cmd.append(str(validated_output))
-            
-            logger.debug(f"Running FFmpeg conversion: {validated_format} (paths hidden for security)")
-            
-            result = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=300  # 5 minute timeout for conversion
-            )
-            
-            if result.returncode != 0:
-                logger.error(f"FFmpeg conversion failed for {validated_format}: {result.stderr}")
-                return False
-            
-            return True
-        
-        except SecurityError as e:
-            logger.error(f"Security validation failed in FFmpeg conversion: {e}")
-            return False
-        except subprocess.TimeoutExpired:
-            logger.error("Audio conversion timed out")
-            return False
-        except Exception as e:
-            logger.error(f"Error converting audio: {e}")
-            return False
-    
-    def get_available_models(self) -> List[str]:
-        """Get list of available Demucs models"""
-        return settings.SUPPORTED_DEMUCS_MODELS
-    
-    def get_supported_formats(self) -> List[str]:
-        """Get list of supported output formats"""
-        return settings.SUPPORTED_STEM_FORMATS

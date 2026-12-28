@@ -7,7 +7,6 @@ that don't support pyproject.toml or prefer traditional setup.py.
 """
 
 from setuptools import setup, find_packages
-import os
 
 # Read the README file
 def read_readme():

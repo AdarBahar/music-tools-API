@@ -2,7 +2,6 @@
 Pydantic models for API requests
 """
 
-from typing import Optional, List
 from pydantic import BaseModel, HttpUrl, Field, field_validator
 
 from app.core.config import settings
@@ -50,45 +49,4 @@ class YouTubeToMP3Request(BaseModel):
         }
         if urlparse(str(v)).hostname not in youtube_domains:
             raise ValueError("URL must be a valid YouTube URL")
-        return v
-
-
-class StemSeparationRequest(BaseModel):
-    """Request model for stem separation (used with form data)"""
-    
-    model: str = Field(
-        default=settings.DEFAULT_DEMUCS_MODEL,
-        description="Demucs model to use for separation"
-    )
-    output_format: str = Field(
-        default=settings.DEFAULT_STEM_FORMAT,
-        description="Output format for stems"
-    )
-    stems: Optional[List[str]] = Field(
-        default=None,
-        description="Specific stems to extract (default: all)"
-    )
-    
-    @field_validator('model')
-    @classmethod
-    def validate_model(cls, v):
-        if v not in settings.SUPPORTED_DEMUCS_MODELS:
-            raise ValueError(f"Unsupported model. Supported: {settings.SUPPORTED_DEMUCS_MODELS}")
-        return v
-    
-    @field_validator('output_format')
-    @classmethod
-    def validate_output_format(cls, v):
-        if v not in settings.SUPPORTED_STEM_FORMATS:
-            raise ValueError(f"Unsupported format. Supported: {settings.SUPPORTED_STEM_FORMATS}")
-        return v
-    
-    @field_validator('stems')
-    @classmethod
-    def validate_stems(cls, v):
-        if v is not None:
-            valid_stems = ['vocals', 'drums', 'bass', 'other']
-            for stem in v:
-                if stem not in valid_stems:
-                    raise ValueError(f"Invalid stem '{stem}'. Valid stems: {valid_stems}")
         return v
