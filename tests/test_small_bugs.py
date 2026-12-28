@@ -112,7 +112,8 @@ def test_health_is_unhealthy_without_redis_and_disk(client, no_redis, monkeypatc
 
 def test_middleware_timeout_is_in_the_metrics(client, auth, monkeypatch):
     async def slow(*args):
-        await asyncio.sleep(5)
+        await asyncio.sleep(0.3)
+        return {}
 
     def timeouts():
         return REGISTRY.get_sample_value("api_requests_total", {

@@ -10,7 +10,6 @@ import logging
 import time
 from typing import Optional
 
-import anyio
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -45,6 +44,10 @@ class TimeoutMiddleware:
     """Send a 504 when the response does not start in time.
 
     The limit ends when the response starts, so a long file download can complete.
+
+    The application is not cancelled. A cancellation cannot stop a worker thread, but
+    it releases the slot of a separation while Demucs still runs. Then a second
+    Demucs process can start.
     """
 
     def __init__(self, app: ASGIApp):
@@ -82,21 +85,18 @@ class TimeoutMiddleware:
                     "timeout_seconds": timeout
                 }
             )
-            # A worker thread cannot be cancelled, so the application can end much
-            # later. The task sends the 504 now and does not wait for that.
+            # The application can end much later. The task sends the 504 now.
             timeout_response = asyncio.create_task(response(scope, receive, send))
-            cancel_scope.cancel()
 
-        with anyio.CancelScope() as cancel_scope:
-            timer = asyncio.get_running_loop().call_later(timeout, on_timeout)
-            try:
-                await self.app(scope, receive, send_in_time)
-            except Exception:
-                if timeout_response is None:
-                    raise
-                logger.exception(f"Error after the timeout of {scope['method']} {path}")
-            finally:
-                timer.cancel()
+        timer = asyncio.get_running_loop().call_later(timeout, on_timeout)
+        try:
+            await self.app(scope, receive, send_in_time)
+        except Exception:
+            if timeout_response is None:
+                raise
+            logger.exception(f"Error after the timeout of {scope['method']} {path}")
+        finally:
+            timer.cancel()
 
         if timeout_response is not None:
             await timeout_response

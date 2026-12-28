@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from prometheus_client import REGISTRY
 
 from app.core import middleware
+from app.core.memory_management import ConcurrentOperationLimiter
 from app.core.middleware import ObservabilityMiddleware, TimeoutMiddleware
 
 
@@ -66,15 +67,35 @@ def test_a_slow_download_is_not_stopped_after_its_start(short_limit):
 @pytest.mark.parametrize("late", ["response", "error"])
 def test_a_late_result_does_not_reach_the_client(short_limit, late):
     async def app(scope, receive, send):
-        try:
-            await asyncio.sleep(5)
-        finally:
-            if late == "error":
-                raise RuntimeError("late")
-            await send({"type": "http.response.start", "status": 200, "headers": []})
+        await asyncio.sleep(0.2)
+        if late == "error":
+            raise RuntimeError("late")
+        await send({"type": "http.response.start", "status": 200, "headers": []})
 
     sent = asyncio.run(_call(TimeoutMiddleware(app)))
     assert [m.get("status") for _, m in sent] == [504, None]
+
+
+def test_the_timeout_keeps_the_slot_while_the_work_runs(short_limit):
+    """A free slot starts a second Demucs next to the one that still runs."""
+    limiter = ConcurrentOperationLimiter()
+    active = []
+
+    async def app(scope, receive, send):
+        async with limiter.acquire_operation_slot("job", 0):
+            await asyncio.to_thread(time.sleep, 0.3)
+            active.append(limiter.active_operations)
+
+    async def run():
+        request = asyncio.create_task(_call(TimeoutMiddleware(app)))
+        await asyncio.sleep(0.15)  # after the 504, before the end of the work
+        active.append(limiter.active_operations)
+        return await request
+
+    sent = asyncio.run(run())
+    assert sent[0][1]["status"] == 504
+    assert active == [1, 1]
+    assert limiter.active_operations == 0
 
 
 def test_an_error_before_the_limit_is_raised():
