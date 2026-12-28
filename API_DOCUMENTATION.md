@@ -27,7 +27,7 @@ The Swagger UI, ReDoc, and the OpenAPI schema exist only when `DEBUG=true`. Othe
 
 ## Authentication
 
-API key checks are off by default (`REQUIRE_API_KEY=false`). To turn them on, set `REQUIRE_API_KEY=true` and set `VALID_API_KEYS` to a comma-separated list of keys. Send a key in the `X-API-Key` header.
+API key checks are off by default (`REQUIRE_API_KEY=false`). The file `.env.example` turns the checks on with an empty key list, so a new installation refuses requests until you set `VALID_API_KEYS`. To turn them on, set `REQUIRE_API_KEY=true` and set `VALID_API_KEYS` to a comma-separated list of keys. The API writes a warning to the log at startup when the checks are off and `API_HOST` is not a loopback address. Send a key in the `X-API-Key` header.
 
 When checks are on, these routes require a valid key:
 
@@ -108,7 +108,7 @@ A validation error (HTTP 422) returns a list in `detail`. Each item has `loc`, `
 
 Check the health of the service. This route needs no key.
 
-The response has an overall `status` (`healthy`, `degraded`, or `unhealthy`) and a `checks` object. The HTTP status is 200 for `healthy` and `degraded`, and 503 for `unhealthy`. The `redis` check appears with `ENABLE_RATE_LIMITING=true`. With rate limits off, it shows `"status": "disabled"`.
+The response has an overall `status` (`healthy`, `degraded`, or `unhealthy`) and a `checks` object. The HTTP status is 200 for `healthy` and `degraded`, and 503 for `unhealthy`. A Redis failure gives `degraded`, because the rate limiter then uses memory. The `redis` check appears with `ENABLE_RATE_LIMITING=true`. With rate limits off, it shows `"status": "disabled"`.
 
 With a valid key, or when checks are off, each check has details:
 
@@ -291,7 +291,7 @@ curl -X POST "http://localhost:8000/api/v1/separate-stems" \
   "message": "Stems separated successfully",
   "job_id": "<UUID>",
   "stems": {
-    "vocals": "/api/v1/download/<UUID>/<name> - vocals.mp3",
+    "vocals": "/api/v1/download/<UUID>/<name>%20-%20vocals.mp3",
     "drums": "/api/v1/download/<UUID>/<name> - drums.mp3",
     "bass": "/api/v1/download/<UUID>/<name> - bass.mp3",
     "other": "/api/v1/download/<UUID>/<name> - other.mp3"

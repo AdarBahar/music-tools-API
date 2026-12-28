@@ -65,7 +65,7 @@ def guarded_route(body_limit: Callable[[], int]) -> type[APIRoute]:
             handler = super().get_route_handler()
 
             async def guarded(request: Request):
-                await verify_api_key(request.headers.get("X-API-Key"))
+                await verify_api_key(request.headers.get(settings.API_KEY_HEADER))
                 check_limit(request, self.endpoint)
 
                 max_bytes = body_limit()

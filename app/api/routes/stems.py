@@ -6,6 +6,7 @@ import os
 import logging
 import tempfile
 from typing import Optional, List
+from urllib.parse import quote
 import anyio
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends, Request
 from fastapi.responses import JSONResponse
@@ -150,7 +151,7 @@ async def separate_stems(
                 # Generate download URLs for stems
                 stem_files = StemFiles()
                 for stem_name, file_path in result['stem_files'].items():
-                    download_url = f"/api/v1/download/{result['job_id']}/{os.path.basename(file_path)}"
+                    download_url = f"/api/v1/download/{result['job_id']}/{quote(os.path.basename(file_path))}"
                     setattr(stem_files, stem_name, download_url)
                 
                 # The periodic cleanup job removes the files after FILE_RETENTION_HOURS.

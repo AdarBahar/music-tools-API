@@ -88,14 +88,16 @@ class Settings(BaseSettings):
 
     @property
     def supported_demucs_models_list(self) -> list:
-        """Return supported Demucs models, optionally overridden by env allowlist."""
+        """Return supported Demucs models, optionally overridden by env allowlist.
+
+        An allowlist with only unknown names permits no model.
+        """
         if not self.DEMUCS_MODELS_ALLOWLIST:
             return self.SUPPORTED_DEMUCS_MODELS
 
         models = [m.strip() for m in self.DEMUCS_MODELS_ALLOWLIST.split(",") if m.strip()]
         # Keep only models that exist in the default list (prevents typos enabling arbitrary strings).
-        allowed = [m for m in models if m in self.SUPPORTED_DEMUCS_MODELS]
-        return allowed if allowed else self.SUPPORTED_DEMUCS_MODELS
+        return [m for m in models if m in self.SUPPORTED_DEMUCS_MODELS]
     
     # Request Timeout Settings (in seconds)
     API_REQUEST_TIMEOUT: int = 120  # 2 minutes for regular API requests
@@ -115,7 +117,8 @@ class Settings(BaseSettings):
     
     # Proxies that may set X-Forwarded-For. Comma-separated IP addresses or networks.
     # Only a request from one of these addresses can choose the client address.
-    # Behind Docker Compose, add the Docker network (for example 172.16.0.0/12).
+    # Behind Docker Compose, list only the address of the Nginx container. In a wider
+    # range, each client could choose its own rate limit key.
     TRUSTED_PROXIES: str = "127.0.0.1,::1"
 
     # Rate Limiting

@@ -59,6 +59,7 @@ if command_exists docker && command_exists docker-compose; then
     if [ ! -f .env ]; then
         cp .env.example .env
         echo "📝 Created .env file from template"
+        echo "🔑 Set VALID_API_KEYS in .env. Without a key, the API refuses most requests."
     fi
     
     # Start services
@@ -136,6 +137,7 @@ elif command_exists python3; then
     if [ ! -f .env ]; then
         cp .env.example .env
         echo "📝 Created .env file from template"
+        echo "🔑 Set VALID_API_KEYS in .env. Without a key, the API refuses most requests."
     fi
     
     # Start Redis if not running

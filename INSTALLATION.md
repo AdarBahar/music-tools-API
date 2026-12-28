@@ -18,7 +18,7 @@ The resource values below are estimates. The real needs depend on the audio leng
 
 - **Python**: 3.10 or later. The Docker image uses Python 3.10. CI runs on Python 3.10 and 3.12.
 - **FFmpeg**: Converts audio files. Required for a manual installation. The Docker image includes it.
-- **Redis**: Stores the rate limit counters. Optional. Without Redis, the rate limiter uses memory, and `/health` reports Redis as unhealthy.
+- **Redis**: Stores the rate limit counters. Optional. Without Redis, the rate limiter uses memory, and `/health` returns the status `degraded`.
 - **Docker** with Docker Compose: Optional. Recommended for most users.
 
 ## Install with Docker (recommended)
@@ -33,7 +33,7 @@ The resource values below are estimates. The real needs depend on the audio leng
 ```bash
 git clone https://github.com/AdarBahar/music-tools-API.git
 cd music-tools-API
-cp .env.example .env
+cp .env.example .env   # set VALID_API_KEYS in this file
 mkdir -p data/uploads data/outputs data/logs
 docker compose up -d --build
 ```
@@ -125,7 +125,7 @@ The `requirements.txt` file installs Demucs with the `quantized` extra, and the 
 cp .env.example .env
 ```
 
-Edit `.env` if you need other values. See [Configuration](#configuration).
+Set `VALID_API_KEYS` in `.env`. The API refuses requests without a valid key. Edit the other values if necessary. See [Configuration](#configuration).
 
 ### Step 6: Start the API
 
@@ -208,8 +208,8 @@ DEFAULT_STEM_FORMAT=mp3
 # Redis (rate limit counters)
 REDIS_URL=redis://localhost:6379/0
 
-# API keys (optional)
-REQUIRE_API_KEY=false
+# API keys
+REQUIRE_API_KEY=true
 VALID_API_KEYS=key1,key2
 ```
 

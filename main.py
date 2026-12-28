@@ -30,7 +30,7 @@ from app.api.routes import youtube, stems, downloads
 from app.core.config import settings
 from app.core.rate_limit import limiter, limit
 from app.core.cleanup import start_cleanup_scheduler
-from app.core.auth import log_security_event, verify_api_key, has_detail_access
+from app.core.auth import log_security_event, verify_api_key, has_detail_access, startup_warnings
 from app.core.metrics import init_metrics, record_request, update_memory_metrics
 
 # Load environment variables
@@ -51,6 +51,7 @@ security_handler.setFormatter(
 )
 security_logger.addHandler(security_handler)
 security_logger.setLevel(logging.INFO)
+security_logger.propagate = False  # the root handler would print each line again
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -69,6 +70,9 @@ async def lifespan(app: FastAPI):
     # Initialize metrics system
     init_metrics()
     
+    for warning in startup_warnings():
+        security_logger.warning(warning)
+
     logger.info(f"API Service started on {settings.API_HOST}:{settings.API_PORT}")
     yield
     
@@ -124,7 +128,7 @@ app.add_middleware(
     allow_origins=settings.allowed_origins_list,  # Specific domains only
     allow_credentials=False,  # Disable credentials for security
     allow_methods=["GET", "POST"],  # Only required methods
-    allow_headers=["X-API-Key", "Content-Type"],  # Required headers only
+    allow_headers=[settings.API_KEY_HEADER, "Content-Type"],  # Required headers only
 )
 
 # Add rate limiter to app state and exception handler
@@ -144,9 +148,58 @@ def _metrics_endpoint(request: Request) -> str:
     return path if path else "unmatched"
 
 
+# Extra seconds for a route whose service has its own time limit.
+SERVICE_TIMEOUT_GRACE = 30
+
+
+def request_timeout(path: str) -> int:
+    """Return the time limit in seconds for a request path."""
+    if "/separate-stems" in path:
+        # The time limit of the service starts after the wait for a free slot.
+        return (settings.STEM_SEPARATION_TIMEOUT + settings.OPERATION_WAIT_SECONDS
+                + SERVICE_TIMEOUT_GRACE)
+    if "/youtube-info" in path:
+        return settings.YOUTUBE_DOWNLOAD_TIMEOUT
+    if "/youtube-to-mp3" in path:
+        # The service stops the job at the limit. Give it time to send its own 504.
+        return settings.YOUTUBE_DOWNLOAD_TIMEOUT + SERVICE_TIMEOUT_GRACE
+    if "/health" in path or "/api/v1/stats" in path:
+        return 30  # Short timeout for health/info endpoints
+    return settings.API_REQUEST_TIMEOUT
+
+
+# Add timeout middleware for API requests
+@app.middleware("http")
+async def timeout_middleware(request: Request, call_next):
+    """Middleware for request timeouts"""
+    import asyncio
+    from fastapi.responses import JSONResponse
+
+    path = request.url.path
+    timeout = request_timeout(path)
+
+    try:
+        response = await asyncio.wait_for(
+            call_next(request),
+            timeout=timeout
+        )
+        return response
+    except asyncio.TimeoutError:
+        logger.warning(f"Request timeout ({timeout}s) for {request.method} {path}")
+        return JSONResponse(
+            status_code=504,
+            content={
+                "success": False,
+                "error": f"Request timeout after {timeout} seconds",
+                "timeout_seconds": timeout
+            }
+        )
+
+
 # One middleware does metrics, security event logging and bad request logging.
 # Each @app.middleware("http") layer adds overhead to every request, so these
-# three jobs share one layer.
+# three jobs share one layer. The last registered layer is the outer one, so this
+# layer also records the 504 of timeout_middleware.
 @app.middleware("http")
 async def observability_middleware(request: Request, call_next):
     """Collect request metrics and log security events and bad requests"""
@@ -201,53 +254,6 @@ async def observability_middleware(request: Request, call_next):
 
     return response
 
-
-# Extra seconds for a route whose service has its own time limit.
-SERVICE_TIMEOUT_GRACE = 30
-
-
-def request_timeout(path: str) -> int:
-    """Return the time limit in seconds for a request path."""
-    if "/separate-stems" in path:
-        # The time limit of the service starts after the wait for a free slot.
-        return (settings.STEM_SEPARATION_TIMEOUT + settings.OPERATION_WAIT_SECONDS
-                + SERVICE_TIMEOUT_GRACE)
-    if "/youtube-info" in path:
-        return settings.YOUTUBE_DOWNLOAD_TIMEOUT
-    if "/youtube-to-mp3" in path:
-        # The service stops the job at the limit. Give it time to send its own 504.
-        return settings.YOUTUBE_DOWNLOAD_TIMEOUT + SERVICE_TIMEOUT_GRACE
-    if "/health" in path or "/api/v1/stats" in path:
-        return 30  # Short timeout for health/info endpoints
-    return settings.API_REQUEST_TIMEOUT
-
-
-# Add timeout middleware for API requests
-@app.middleware("http") 
-async def timeout_middleware(request: Request, call_next):
-    """Middleware for request timeouts"""
-    import asyncio
-    from fastapi.responses import JSONResponse
-    
-    path = request.url.path
-    timeout = request_timeout(path)
-    
-    try:
-        response = await asyncio.wait_for(
-            call_next(request), 
-            timeout=timeout
-        )
-        return response
-    except asyncio.TimeoutError:
-        logger.warning(f"Request timeout ({timeout}s) for {request.method} {path}")
-        return JSONResponse(
-            status_code=504,
-            content={
-                "success": False,
-                "error": f"Request timeout after {timeout} seconds",
-                "timeout_seconds": timeout
-            }
-        )
 
 # Include API routes
 app.include_router(youtube.router, prefix="/api/v1", tags=["YouTube"])
@@ -340,13 +346,17 @@ async def health_check(request: Request):
         try:
             # Try to import redis client
             import redis.asyncio as redis
-            redis_client = redis.from_url(settings.REDIS_URL)
-            await redis_client.ping()
+            redis_client = redis.from_url(
+                settings.REDIS_URL, socket_connect_timeout=2, socket_timeout=2
+            )
+            try:
+                await redis_client.ping()
+            finally:
+                await redis_client.close()
             health_status["checks"]["redis"] = {
                 "status": "healthy",
                 "url": _redact_url(settings.REDIS_URL)
             }
-            await redis_client.close()
         except ImportError:
             health_status["checks"]["redis"] = {
                 "status": "not_available",
@@ -358,7 +368,8 @@ async def health_check(request: Request):
                 "error": str(e),
                 "url": _redact_url(settings.REDIS_URL)
             }
-            health_status["status"] = "unhealthy"
+            # The rate limiter uses memory storage without Redis, so the service still works.
+            health_status["status"] = "degraded"
     else:
         health_status["checks"]["redis"] = {
             "status": "disabled",
@@ -411,7 +422,8 @@ async def health_check(request: Request):
         }
         
         if not memory_healthy:
-            health_status["status"] = "degraded" if health_status["status"] == "healthy" else "unhealthy"
+            if health_status["status"] == "healthy":
+                health_status["status"] = "degraded"
             
     except ImportError:
         health_status["checks"]["memory"] = {

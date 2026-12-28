@@ -147,6 +147,8 @@ class YouTubeService:
                     }],
                     'quiet': True,
                     'no_warnings': True,
+                    # The file time is the download time. The cleanup and the info route use it.
+                    'updatetime': False,
                     'noplaylist': True,  # Download one video even if the URL has a list= parameter
                     'socket_timeout': settings.YOUTUBE_SOCKET_TIMEOUT,
                     'fragment_retries': 3,
