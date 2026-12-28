@@ -4,6 +4,11 @@
 # This script demonstrates different audio quality settings
 
 BASE_URL="http://localhost:8001"
+# Set MUSIC_TOOLS_API_KEY in your shell if the API key checks are on.
+AUTH=()
+if [ -n "$MUSIC_TOOLS_API_KEY" ]; then
+    AUTH=(-H "X-API-Key: $MUSIC_TOOLS_API_KEY")
+fi
 YOUTUBE_URL="https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 
 echo "🎵 Music Tools API - Audio Quality Examples"
@@ -34,7 +39,7 @@ test_quality() {
     echo ""
     echo "   Response:"
     
-    curl -s -X POST "$BASE_URL/api/v1/youtube-to-mp3" \
+    curl "${AUTH[@]}" -s -X POST "$BASE_URL/api/v1/youtube-to-mp3" \
         -H "Content-Type: application/json" \
         -d "$payload" | jq -r '
         if .success then

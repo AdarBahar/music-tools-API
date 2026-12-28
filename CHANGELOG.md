@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Security
+- **BREAKING**: `.env.example` has `REQUIRE_API_KEY=true` and no keys. A new installation refuses requests until you set `VALID_API_KEYS`. An existing `.env` file does not change.
+- The API writes a warning to the log at startup when the API key checks are off and `API_HOST` is not a loopback address, and when the checks are on without a key.
+- **BREAKING**: If `DEMUCS_MODELS_ALLOWLIST` has only unknown names, no model is permitted. Before, all models were permitted.
 - **BREAKING**: Docker Compose publishes the API (8001) and Redis (6380) on `127.0.0.1` only. Set `API_BIND_ADDRESS` in `.env` to publish the API on a different address.
 - **BREAKING**: Nginx no longer serves the output directory at `/downloads/`. That path did not check the API key. Use the `/api/v1/download/` routes.
 - The API checks the key, the rate limit and the body size before it reads the request body. A body that is too large returns 413. A rejected request with a valid key also counts for the rate limit.
@@ -17,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The errors of the YouTube, stem, `/api/v1/cleanup`, `/api/v1/stats` and `/metrics` routes no longer contain exception text with server paths.
 
 ### Fixed
+- `/health` returns HTTP 200 with the status `degraded` when Redis is not available. It returned 503, but the API works without Redis. The Redis check stops after 2 seconds for each network step.
+- `/api/v1/download/{file_id}` and `/info` return the clean file name when the ID has upper-case letters or no hyphens.
+- `created_at` in the file information is the time when the file was stored.
+- The stem download URLs in the response are URL-encoded. A client that encodes them again must stop.
+- A request that the timeout layer stops with a 504 is in the request metrics.
+- `API_KEY_HEADER` changes the header name for all routes and for CORS. Before, only `/health` used it.
+- Nginx sends `/` to the API information route. It redirected to a path that does not exist. The Nginx body limit is 102 MB, so that a file of 100 MB passes.
+- Security log lines are printed one time.
+- The scripts in `examples/` send the key from `MUSIC_TOOLS_API_KEY` when it is set.
 - A YouTube download stops after `YOUTUBE_DOWNLOAD_TIMEOUT` seconds and returns 504. Before, it continued after the 504 and stored a file that no client knew. The new setting `YOUTUBE_SOCKET_TIMEOUT` (default 30) limits one network operation.
 - A YouTube download fails when a part of the audio is not available. Before, it could return a file with a gap.
 - `POST /api/v1/cleanup` and `GET /api/v1/stats` no longer stop other requests while they read the disk.

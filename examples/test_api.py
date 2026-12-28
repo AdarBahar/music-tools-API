@@ -2,6 +2,7 @@
 Example script to test the Music Tools API
 """
 
+import os
 import requests
 import json
 import time
@@ -10,10 +11,15 @@ from pathlib import Path
 # API base URL
 BASE_URL = "http://localhost:8001"
 
+# Set MUSIC_TOOLS_API_KEY in your shell if the API key checks are on.
+session = requests.Session()
+if os.environ.get("MUSIC_TOOLS_API_KEY"):
+    session.headers["X-API-Key"] = os.environ["MUSIC_TOOLS_API_KEY"]
+
 def test_health_check():
     """Test the health check endpoint"""
     print("Testing health check...")
-    response = requests.get(f"{BASE_URL}/health")
+    response = session.get(f"{BASE_URL}/health")
     print(f"Status: {response.status_code}")
     print(f"Response: {response.json()}")
     print()
@@ -22,7 +28,7 @@ def test_youtube_info():
     """Test YouTube info extraction"""
     print("Testing YouTube info extraction...")
     url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"  # Rick Roll
-    response = requests.get(f"{BASE_URL}/api/v1/youtube-info", params={"url": url})
+    response = session.get(f"{BASE_URL}/api/v1/youtube-info", params={"url": url})
     print(f"Status: {response.status_code}")
     if response.status_code == 200:
         data = response.json()
@@ -44,7 +50,7 @@ def test_youtube_to_mp3():
         "extract_metadata": True
     }
     
-    response = requests.post(f"{BASE_URL}/api/v1/youtube-to-mp3", json=payload)
+    response = session.post(f"{BASE_URL}/api/v1/youtube-to-mp3", json=payload)
     print(f"Status: {response.status_code}")
     
     if response.status_code == 200:
@@ -86,7 +92,7 @@ def test_stem_separation(audio_file_path=None):
             'stems': 'vocals,drums,bass,other'
         }
         
-        response = requests.post(f"{BASE_URL}/api/v1/separate-stems", files=files, data=data)
+        response = session.post(f"{BASE_URL}/api/v1/separate-stems", files=files, data=data)
     
     print(f"Status: {response.status_code}")
     
@@ -115,7 +121,7 @@ def test_download_file(file_id):
         return
     
     print(f"Testing file download for ID: {file_id}")
-    response = requests.get(f"{BASE_URL}/api/v1/download/{file_id}")
+    response = session.get(f"{BASE_URL}/api/v1/download/{file_id}")
     print(f"Status: {response.status_code}")
     
     if response.status_code == 200:
@@ -129,7 +135,7 @@ def test_download_file(file_id):
 def test_get_models():
     """Test getting available models"""
     print("Testing available models...")
-    response = requests.get(f"{BASE_URL}/api/v1/models")
+    response = session.get(f"{BASE_URL}/api/v1/models")
     print(f"Status: {response.status_code}")
     
     if response.status_code == 200:
@@ -145,7 +151,7 @@ def test_get_models():
 def test_get_formats():
     """Test getting supported formats"""
     print("Testing supported formats...")
-    response = requests.get(f"{BASE_URL}/api/v1/formats")
+    response = session.get(f"{BASE_URL}/api/v1/formats")
     print(f"Status: {response.status_code}")
     
     if response.status_code == 200:
@@ -161,7 +167,7 @@ def test_get_formats():
 def test_storage_stats():
     """Test storage statistics"""
     print("Testing storage statistics...")
-    response = requests.get(f"{BASE_URL}/api/v1/stats")
+    response = session.get(f"{BASE_URL}/api/v1/stats")
     print(f"Status: {response.status_code}")
     
     if response.status_code == 200:

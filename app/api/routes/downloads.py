@@ -24,6 +24,7 @@ router = APIRouter()
 
 def _display_name(stored_name: str, file_id: str) -> str:
     """Remove the "<file_id> - " storage prefix from the name the user sees."""
+    file_id = str(uuid.UUID(file_id))  # the stored name has the canonical form
     if not stored_name.startswith(file_id):
         return stored_name
     name = stored_name[len(file_id):].lstrip(" -")
@@ -199,7 +200,7 @@ async def get_file_info(request: Request, file_id: str) -> DownloadInfo:
             filename=_display_name(file_path.name, file_id),
             file_size_mb=round(file_stats.st_size / (1024 * 1024), 2),
             content_type=_get_content_type(file_path.suffix),
-            created_at=datetime.fromtimestamp(file_stats.st_ctime, tz=timezone.utc)
+            created_at=datetime.fromtimestamp(file_stats.st_mtime, tz=timezone.utc)
         )
 
     except HTTPException:

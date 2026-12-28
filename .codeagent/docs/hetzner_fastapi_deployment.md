@@ -367,7 +367,7 @@ server {
     ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
 
     # Allow large file uploads (100MB for audio files)
-    client_max_body_size 100M;
+    client_max_body_size 102M;
 
     # Logging
     access_log /var/log/nginx/music-tools-api-access.log;
@@ -795,7 +795,7 @@ Nginx is blocking large file uploads:
 # Check current client_max_body_size in nginx config
 grep client_max_body_size /etc/nginx/sites-available/music-tools-api
 
-# Should be: client_max_body_size 100M;
+# Should be: client_max_body_size 102M;
 ```
 
 ### SSL Certificate Issues

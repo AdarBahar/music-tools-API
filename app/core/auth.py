@@ -5,6 +5,7 @@ Authentication and authorization utilities
 import logging
 import hashlib
 import hmac
+import ipaddress
 from typing import Optional
 from fastapi import HTTPException, Header, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -37,12 +38,38 @@ def has_detail_access(api_key: Optional[str]) -> bool:
     return (not settings.REQUIRE_API_KEY) or is_api_key_valid(api_key)
 
 
-async def verify_api_key(x_api_key: Optional[str] = Header(None, alias="X-API-Key")) -> bool:
+def startup_warnings() -> list:
+    """Return the problems of the security settings that an operator must see."""
+    warnings = []
+    if settings.REQUIRE_API_KEY:
+        if not settings.valid_api_keys_list:
+            warnings.append("REQUIRE_API_KEY is true, but VALID_API_KEYS is empty. "
+                            "The API refuses each request that needs a key.")
+    elif not _is_loopback(settings.API_HOST):
+        warnings.append(f"API key checks are OFF and API_HOST is {settings.API_HOST}. "
+                        "Each client that can connect can use all routes. "
+                        "Set REQUIRE_API_KEY=true and VALID_API_KEYS.")
+    if not settings.supported_demucs_models_list:
+        warnings.append("DEMUCS_MODELS_ALLOWLIST has no known model name. "
+                        "The API refuses each stem separation.")
+    return warnings
+
+
+def _is_loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+async def verify_api_key(x_api_key: Optional[str] = Header(None, alias=settings.API_KEY_HEADER)) -> bool:
     """
     Verify API key from header
     
     Args:
-        x_api_key: API key from X-API-Key header
+        x_api_key: API key from the API_KEY_HEADER header
         
     Returns:
         bool: True if authenticated or auth not required
@@ -57,7 +84,7 @@ async def verify_api_key(x_api_key: Optional[str] = Header(None, alias="X-API-Ke
     # Check if API key is provided
     if not x_api_key:
         logger.warning("API key authentication required but no key provided")
-        raise AuthenticationError("API key required. Provide X-API-Key header.")
+        raise AuthenticationError(f"API key required. Provide {settings.API_KEY_HEADER} header.")
     
     # Validate API key against configured keys
     if not is_api_key_valid(x_api_key):

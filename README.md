@@ -28,7 +28,7 @@ I build, deploy, and operate this service myself. The service uses [yt-dlp](http
 ```bash
 git clone https://github.com/AdarBahar/music-tools-API.git
 cd music-tools-API
-cp .env.example .env
+cp .env.example .env   # set VALID_API_KEYS in this file
 mkdir -p data/uploads data/outputs data/logs
 docker compose up -d --build
 ```
@@ -97,8 +97,8 @@ Omit the `stems` field to get all four stems. The response contains a `job_id` a
   "success": true,
   "job_id": "<job id>",
   "stems": {
-    "vocals": "/api/v1/download/<job id>/<file name> - vocals.mp3",
-    "drums": "/api/v1/download/<job id>/<file name> - drums.mp3",
+    "vocals": "/api/v1/download/<job id>/<file name>%20-%20vocals.mp3",
+    "drums": "/api/v1/download/<job id>/<file name>%20-%20drums.mp3",
     "bass": null,
     "other": null
   },
@@ -114,7 +114,7 @@ For all endpoints, parameters, and error codes, see [API_DOCUMENTATION.md](API_D
 
 ### API keys
 
-API key checks are off by default. To enable them, set these values in `.env`:
+The code has API key checks off by default. The file `.env.example` turns the checks on with an empty key list, so a new installation refuses requests until you set `VALID_API_KEYS`. Set these values in `.env`:
 
 ```bash
 REQUIRE_API_KEY=true
@@ -163,7 +163,7 @@ The table lists the most common settings. The file `.env.example` lists all sett
 | `TRUSTED_PROXIES` | `127.0.0.1,::1` | Proxies that may set `X-Forwarded-For` |
 | `ENABLE_RATE_LIMITING` | `true` | Enable rate limits |
 
-Redis stores the rate limit counters. If Redis is not available, the rate limiter uses memory, and `/health` reports the Redis check as unhealthy.
+Redis stores the rate limit counters. If Redis is not available, the rate limiter uses memory, and `/health` returns HTTP 200 with the status `degraded`.
 
 ## Development and testing
 
