@@ -3,8 +3,12 @@ Configuration settings for the Music Tools API Service
 """
 
 from pathlib import Path
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+# The bit rates of MPEG-1 Layer III. ffmpeg uses a different one for any other value.
+_MP3_BITRATES = (32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320)
 
 
 class Settings(BaseSettings):
@@ -83,6 +87,7 @@ class Settings(BaseSettings):
     # Example: "htdemucs,mdx_extra_q" to disable heavier models.
     DEMUCS_MODELS_ALLOWLIST: str = ""
     DEFAULT_STEM_FORMAT: str = "mp3"
+    STEM_MP3_BITRATE_KBPS: int = 192  # One of the MP3 bit rates in _MP3_BITRATES
     SUPPORTED_STEM_FORMATS: list = ["wav", "mp3", "flac"]
 
     @property
@@ -126,6 +131,13 @@ class Settings(BaseSettings):
     RATE_LIMIT_HEAVY_OPERATIONS: str = "3/minute"  # Stem separation, YouTube downloads
     RATE_LIMIT_LIGHT_OPERATIONS: str = "20/minute"  # Downloads, models list
     RATE_LIMIT_INFO_OPERATIONS: str = "60/minute"  # Health checks, info endpoints
+
+    @field_validator("STEM_MP3_BITRATE_KBPS")
+    @classmethod
+    def _known_mp3_bitrate(cls, value: int) -> int:
+        if value not in _MP3_BITRATES:
+            raise ValueError(f"Use one of {', '.join(map(str, _MP3_BITRATES))}")
+        return value
 
     @model_validator(mode="after")
     def _derive_redis_urls(self):
