@@ -30,7 +30,7 @@ The Music Tools API provides two main services:
 | **YouTube to MP3** | Convert YouTube videos to audio files (MP3, WAV, FLAC, etc.) |
 | **Stem Separation** | Separate audio files into individual stems (vocals, drums, bass, other) |
 
-**Base URL:** `https://apitools.bahar.co.il`
+**Base URL:** the address of your installation. The examples use `http://localhost:8001`, the default of Docker Compose.
 
 ---
 
@@ -65,7 +65,7 @@ const fs = require('fs');
 const path = require('path');
 
 class MusicToolsAPI {
-  constructor(apiKey, baseUrl = 'https://apitools.bahar.co.il') {
+  constructor(apiKey, baseUrl = 'http://localhost:8001') {
     this.apiKey = apiKey;
     this.baseUrl = baseUrl;
     this.client = axios.create({
@@ -73,7 +73,7 @@ class MusicToolsAPI {
       headers: {
         'X-API-Key': apiKey
       },
-      timeout: 300000 // 5 minutes for long operations
+      timeout: 660000 // 11 minutes. The server stops a YouTube download after 10 minutes.
     });
   }
 
@@ -108,9 +108,31 @@ class MusicToolsAPI {
     if (options.stems) form.append('stems', options.stems.join(','));
     
     const response = await this.client.post('/api/v1/separate-stems', form, {
-      headers: form.getHeaders()
+      headers: form.getHeaders(),
+      timeout: 1900000 // The server stops a separation after 30 minutes.
     });
     return response.data;
+  }
+
+  // Stem separation in the background. onProgress gets a value from 0 to 1.
+  async separateStemsInQueue(filePath, options = {}, onProgress = () => {}) {
+    const form = new FormData();
+    form.append('file', fs.createReadStream(filePath));
+
+    if (options.model) form.append('model', options.model);
+    if (options.outputFormat) form.append('output_format', options.outputFormat);
+    if (options.stems) form.append('stems', options.stems.join(','));
+
+    let { data: job } = await this.client.post('/api/v1/jobs/separate-stems', form, {
+      headers: form.getHeaders()
+    });
+    while (job.status === 'queued' || job.status === 'running') {
+      await new Promise(resolve => setTimeout(resolve, 10000));
+      job = (await this.client.get(job.status_url)).data;
+      onProgress(job.progress);
+    }
+    if (job.status === 'failed') throw new Error(`${job.status_code}: ${job.error}`);
+    return job.result; // the same content as the response of separateStems
   }
 
   // Download file
@@ -248,11 +270,12 @@ async function convertWithOptions() {
 ```javascript
 {
   "success": true,
-  "message": "Audio downloaded successfully",
+  "message": "Audio downloaded and converted successfully",
   "file_id": "abc123xyz",
   "filename": "Rick Astley - Never Gonna Give You Up.mp3",
   "file_size_mb": 3.45,
   "download_url": "/api/v1/download/abc123xyz",
+  "cached": false, // true for the stored result of an equal, earlier request
   "metadata": {
     "title": "Rick Astley - Never Gonna Give You Up",
     "duration": 212,
@@ -277,7 +300,7 @@ Separate an audio file into individual stems (vocals, drums, bass, other).
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `file` | file | ✅ | - | Audio file (MP3, WAV, FLAC, M4A) |
+| `file` | file | ✅ | - | Audio file (MP3, WAV, FLAC, M4A, AAC, OGG, OPUS, WMA) |
 | `model` | string | ❌ | "htdemucs" | Demucs model |
 | `output_format` | string | ❌ | "mp3" | Output format: wav, mp3, flac |
 | `stems` | string | ❌ | all | Comma-separated: vocals,drums,bass,other |
@@ -289,7 +312,7 @@ Separate an audio file into individual stems (vocals, drums, bass, other).
 | `htdemucs` | Default | Baseline | Hybrid Transformer Demucs |
 | `htdemucs_ft` | Fine-tuned | About 4x slower than `htdemucs` | Fine-tuned version of `htdemucs` |
 | `mdx_extra` | MDX-Net | Not measured | Trained with extra data |
-| `mdx_extra_q` | MDX-Net, quantized | Not measured | Smaller model. Needs the `demucs[quantized]` extra, which the default requirements install. |
+| `mdx_extra_q` | MDX-Net, quantized | Not measured | Smaller model. Needs the `demucs[quantized]` extra, which the extra `audio` installs. |
 
 #### Example: Basic Stem Separation
 
@@ -309,19 +332,19 @@ async function separateStems() {
 
       // Download each stem
       if (result.stems.vocals) {
-        await api.downloadFile(result.stems.vocals, './vocals.wav');
+        await api.downloadFile(result.stems.vocals, './vocals.mp3');
         console.log('Downloaded vocals');
       }
       if (result.stems.drums) {
-        await api.downloadFile(result.stems.drums, './drums.wav');
+        await api.downloadFile(result.stems.drums, './drums.mp3');
         console.log('Downloaded drums');
       }
       if (result.stems.bass) {
-        await api.downloadFile(result.stems.bass, './bass.wav');
+        await api.downloadFile(result.stems.bass, './bass.mp3');
         console.log('Downloaded bass');
       }
       if (result.stems.other) {
-        await api.downloadFile(result.stems.other, './other.wav');
+        await api.downloadFile(result.stems.other, './other.mp3');
         console.log('Downloaded other');
       }
     } else {
@@ -383,14 +406,27 @@ async function createKaraoke() {
   "message": "Stems separated successfully",
   "job_id": "job_xyz123",
   "stems": {
-    "vocals": "/api/v1/download/job_xyz123/vocals.wav",
-    "drums": "/api/v1/download/job_xyz123/drums.wav",
-    "bass": "/api/v1/download/job_xyz123/bass.wav",
-    "other": "/api/v1/download/job_xyz123/other.wav"
+    "vocals": "/api/v1/download/job_xyz123/song%20-%20vocals.mp3",
+    "drums": "/api/v1/download/job_xyz123/song%20-%20drums.mp3",
+    "bass": "/api/v1/download/job_xyz123/song%20-%20bass.mp3",
+    "other": "/api/v1/download/job_xyz123/song%20-%20other.mp3"
   },
-  "processing_time_seconds": 45.2
+  "processing_time_seconds": 45.2,
+  "cached": false
 }
 ```
+
+#### Long separations: use the queue
+
+`POST /api/v1/separate-stems` keeps the request open until the separation ends. For a long file, use `POST /api/v1/jobs/separate-stems`. It has the same fields and returns a job immediately. `GET /api/v1/jobs/{job_id}` returns the state and the progress.
+
+```javascript
+const result = await api.separateStemsInQueue('./song.mp3', { outputFormat: 'mp3' },
+  progress => console.log(`${Math.round(progress * 100)}%`));
+await api.downloadFile(result.stems.vocals, './vocals.mp3');
+```
+
+A stop of the server ends the jobs in the queue. Their status is then `failed` with the `status_code` 503.
 
 ---
 
@@ -540,7 +576,7 @@ Most errors use FastAPI's format:
 }
 ```
 
-Validation errors (status 422) return a list in `detail`. Each item has `loc`, `msg`, and `type`. Pipeline failures (status 500, 502, 503, 504, 507) return `success: false` and an `error` string. A video over a limit (status 422 from `/youtube-to-mp3`) also uses this form.
+Validation errors (status 422) return a list in `detail`. Each item has `loc`, `msg`, and `type`. A failed download or separation (status 500, 502, 503, 504) returns `success: false` and an `error` string. The rate limit (429) returns only `error`. A busy server (503) and a full disk (507) use `detail`. A video over a limit (status 422 from `/youtube-to-mp3`) also uses this form.
 
 ### Common Errors
 
@@ -551,8 +587,13 @@ Validation errors (status 422) return a list in `detail`. Each item has `loc`, `
 | 422 | URL on another host, or unsupported `audio_format` | Use a YouTube host and a supported format (mp3, m4a, wav, flac, aac, opus) |
 | 422 | Stream that is live now, or a video that is too long or too large | Use a shorter video |
 | 413 | File too large | Reduce the file size (default limit 100 MB, set by `MAX_FILE_SIZE_MB`) |
+| 404 | File or job not found | The cleanup can remove files after `FILE_RETENTION_HOURS` (default 48). Do the job again |
 | 429 | Rate limit exceeded | Wait and retry with exponential backoff |
-| 500 | Server error | Retry or contact support |
+| 500 | Server error, or the separation failed | Read the server log. The header `X-Request-ID` has the ID of its lines |
+| 502 | The download from YouTube failed | Read the `error` text |
+| 503 | The server is busy or the queue is full | Wait for the time in the header `Retry-After`, if it is there |
+| 504 | The time limit is reached | Use a shorter file, or the queue |
+| 507 | The disk of the server is full | Free disk space |
 
 ### Robust Error Handling
 
@@ -568,7 +609,7 @@ async function safeApiCall(apiFunction, ...args) {
       lastError = error;
       
       const status = error.response?.status;
-      const errorMessage = error.response?.data?.error || error.message;
+      const errorMessage = error.response?.data?.error || error.response?.data?.detail || error.message;
       
       console.error(`Attempt ${attempt}/${maxRetries} failed: ${errorMessage}`);
 
@@ -612,8 +653,11 @@ The API enforces rate limits to ensure fair usage:
 
 | Operation Type | Limit |
 |----------------|-------|
-| Info operations (health, models, stats) | Higher limit |
-| Heavy operations (convert, separate) | Lower limit |
+| Heavy operations (convert, separate, queue) | 3 per minute |
+| File downloads, `/youtube-info` | 20 per minute |
+| Info operations (job state, health, models, stats) | 60 per minute |
+
+These are the default values. The limit applies to each client IP address. A 429 has no `Retry-After` header.
 
 ### Handling Rate Limits
 
@@ -623,7 +667,7 @@ async function withRateLimitHandling(apiCall) {
     return await apiCall();
   } catch (error) {
     if (error.response?.status === 429) {
-      const retryAfter = error.response.headers['retry-after'] || 60;
+      const retryAfter = 60;
       console.log(`Rate limited. Waiting ${retryAfter} seconds...`);
       await new Promise(resolve => setTimeout(resolve, retryAfter * 1000));
       return await apiCall(); // Retry once
@@ -656,7 +700,7 @@ const API_KEY = process.env.MUSIC_TOOLS_API_KEY;
 
 ```javascript
 const api = new MusicToolsAPI(apiKey);
-api.client.defaults.timeout = 300000; // 5 minutes for stem separation
+api.client.defaults.timeout = 660000; // 11 minutes. separateStems sets its own, longer time.
 ```
 
 ### 3. Clean Up Downloaded Files
@@ -732,8 +776,7 @@ async function convertSafely(url) {
 
 ## Support
 
-- **API Documentation:** https://apitools.bahar.co.il/docs (available in development mode only)
-- **OpenAPI Schema:** https://apitools.bahar.co.il/openapi.json (available in development mode only)
-- **ReDoc:** https://apitools.bahar.co.il/redoc (available in development mode only)
+- **API documentation:** [API_DOCUMENTATION.md](../../API_DOCUMENTATION.md)
+- **OpenAPI schema:** [openapi.json](../../openapi.json)
 
-**Note:** In production, interactive documentation endpoints are disabled when `DEBUG=false` for security. Use this client library or the examples in this guide instead.
+The server has the pages `/docs` and `/redoc` only when `DEBUG=true`.

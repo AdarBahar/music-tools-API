@@ -21,7 +21,7 @@ cd music-tools-API
 docker-compose up -d
 
 # Verify deployment
-curl http://localhost:8001/docs   # 404 unless DEBUG=true
+curl http://localhost:8001/health
 ```
 
 ### Local Development
@@ -62,7 +62,7 @@ Key environment variables (see `.env` file):
 ## Health Checks and Monitoring
 
 - Health endpoint: `/health`
-- API documentation: `/docs` (Swagger UI)
+- API documentation: `/docs` (Swagger UI, only when `DEBUG=true`), `openapi.json` in the repository
 - Metrics endpoint: `/metrics` (needs an API key when `REQUIRE_API_KEY=true`)
 
 ## Rollback Notes

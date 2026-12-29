@@ -27,6 +27,13 @@ The Swagger UI, ReDoc, and the OpenAPI schema exist only when `DEBUG=true`. Othe
 
 The repository has the same schema, for the default settings, in [openapi.json](openapi.json). Use it for a client generator or for Postman. It does not need `DEBUG=true`.
 
+The download routes have the response type `audio/*`. The generator `openapi-python-client` does not know this type. Add this to its configuration file:
+
+```yaml
+content_type_overrides:
+  "audio/*": application/octet-stream
+```
+
 ## Authentication
 
 API key checks are off by default (`REQUIRE_API_KEY=false`). The file `.env.example` turns the checks on with an empty key list, so a new installation refuses requests until you set `VALID_API_KEYS`. To turn them on, set `REQUIRE_API_KEY=true` and set `VALID_API_KEYS` to a comma-separated list of keys. The API writes a warning to the log at startup when the checks are off and `API_HOST` is not a loopback address. Send a key in the `X-API-Key` header.
@@ -102,7 +109,7 @@ A validation error (HTTP 422) returns a list in `detail`. Each item has `loc`, `
 | 429 | Rate limit exceeded | Routes with a limit |
 | 500 | Internal error or separation failed | Any route |
 | 502 | Download failed, or a stream that has not started | `POST /api/v1/youtube-to-mp3` |
-| 503 | Server busy (no free slot after `OPERATION_WAIT_SECONDS`) or low memory. The response has the header `Retry-After: 30`. | `POST /api/v1/separate-stems` |
+| 503 | Server busy (no free slot after `OPERATION_WAIT_SECONDS`) low memory, or the server stops. The response has the header `Retry-After: 30`, but not when the memory check directly before the separation fails. | `POST /api/v1/separate-stems` |
 | 503 | The queue is full. The response has the header `Retry-After: 60`. | `POST /api/v1/jobs/separate-stems` |
 | 504 | Request time limit reached | Any route |
 | 507 | Disk full | `POST /api/v1/separate-stems` |
@@ -196,7 +203,9 @@ curl -X POST "http://localhost:8000/api/v1/youtube-to-mp3" \
     "view_count": 0,
     "description": "..."
   },
-  "download_url": "/api/v1/download/<UUID>"
+  "download_url": "/api/v1/download/<UUID>",
+  "cached": false,
+  "error": null
 }
 ```
 
@@ -270,7 +279,7 @@ Separate an uploaded audio file into stems.
 | `htdemucs` | The default model. Hybrid Transformer Demucs, version 4. |
 | `htdemucs_ft` | A fine-tuned version of `htdemucs`. The upstream project notes that it takes about four times as long. |
 | `mdx_extra` | An MDX-Net model trained with extra training data. |
-| `mdx_extra_q` | A quantized version of `mdx_extra`. It is smaller. The upstream project notes that it can be slightly less accurate. It needs the `demucs[quantized]` extra, which the requirement files install. |
+| `mdx_extra_q` | A quantized version of `mdx_extra`. It is smaller. The upstream project notes that it can be slightly less accurate. It needs the `demucs[quantized]` extra, which the extra `audio` installs. |
 
 The model descriptions come from the upstream Demucs project, at https://github.com/adefossez/demucs.
 
@@ -316,7 +325,9 @@ curl -X POST "http://localhost:8000/api/v1/separate-stems" \
     "bass": "/api/v1/download/<UUID>/<name>%20-%20bass.mp3",
     "other": "/api/v1/download/<UUID>/<name>%20-%20other.mp3"
   },
-  "processing_time_seconds": 0.0
+  "processing_time_seconds": 0.0,
+  "cached": false,
+  "error": null
 }
 ```
 

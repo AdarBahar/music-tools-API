@@ -22,7 +22,7 @@ cp .env.example .env
 ### 3. Access the API
 The Compose file maps the API to host port 8001.
 - API: http://localhost:8001
-- Documentation: http://localhost:8001/docs (only when `DEBUG=true`)
+- Documentation: http://localhost:8001/docs (only when `DEBUG=true`). The file `openapi.json` in the repository has the schema
 - Health Check: http://localhost:8001/health
 
 ## Production Deployment
