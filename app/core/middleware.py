@@ -8,15 +8,19 @@ task and a stream to each request.
 import asyncio
 import logging
 import time
+import uuid
 from typing import Optional
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.auth import log_security_event
 from app.core.config import settings
 from app.core.metrics import record_request, update_memory_metrics
+from app.core.request_id import HEADER as REQUEST_ID_HEADER
+from app.core.request_id import SAFE_ID, request_id
 
 logger = logging.getLogger(__name__)
 
@@ -180,3 +184,31 @@ class ObservabilityMiddleware:
                 headers.get("user-agent"),
                 headers.get("x-forwarded-for"),
             )
+
+
+class RequestIDMiddleware:
+    """Use the X-Request-ID of the client, or make one. Add it to the response."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        value = Headers(scope=scope).get(REQUEST_ID_HEADER, "")
+        if not SAFE_ID.fullmatch(value):
+            value = uuid.uuid4().hex
+        # Starlette sends the 500 for an unhandled error outside this class.
+        scope["request_id"] = value
+        # No reset: Uvicorn logs an unhandled error after this call, in the same task.
+        # Each request has its own task, so the value does not go to a different request.
+        request_id.set(value)
+
+        async def send_with_id(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)[REQUEST_ID_HEADER] = value
+            await send(message)
+
+        await self.app(scope, receive, send_with_id)
