@@ -2,48 +2,15 @@
 
 import logging
 import re
-import uuid
 from contextvars import ContextVar
-
-from starlette.datastructures import Headers, MutableHeaders
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 HEADER = "X-Request-ID"
 NO_REQUEST = "-"
 
 # A client value goes into the log, so only safe characters are permitted.
-_SAFE_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
+SAFE_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 # asyncio.to_thread and the Starlette thread pool copy this value into the worker thread.
 request_id: ContextVar[str] = ContextVar("request_id", default=NO_REQUEST)
-
-
-class RequestIDMiddleware:
-    """Use the X-Request-ID of the client, or make one. Add it to the response."""
-
-    def __init__(self, app: ASGIApp):
-        self.app = app
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http":
-            await self.app(scope, receive, send)
-            return
-
-        value = Headers(scope=scope).get(HEADER, "")
-        if not _SAFE_ID.fullmatch(value):
-            value = uuid.uuid4().hex
-        # Starlette sends the 500 for an unhandled error outside this class.
-        scope["request_id"] = value
-        token = request_id.set(value)
-
-        async def send_with_id(message: Message) -> None:
-            if message["type"] == "http.response.start":
-                MutableHeaders(scope=message)[HEADER] = value
-            await send(message)
-
-        try:
-            await self.app(scope, receive, send_with_id)
-        finally:
-            request_id.reset(token)
 
 
 def add_request_id_to_logs() -> None:
