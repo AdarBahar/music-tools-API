@@ -96,6 +96,7 @@ A validation error (HTTP 422) returns a list in `detail`. Each item has `loc`, `
 | 404 | File or job not found | Download routes, `GET /api/v1/jobs/{job_id}` |
 | 413 | Request body too large. The limit for an upload is `MAX_FILE_SIZE_MB` plus 1 MB for the form data. The limit for a JSON body is 64 KB. | `POST` routes with a body |
 | 422 | Invalid request body: URL on another host, unsupported `audio_format`, `audio_quality` outside 0 to 10. Also a stream that is live now, or a video over `MAX_VIDEO_DURATION_MINUTES` or `MAX_DOWNLOAD_SIZE_MB`. | `POST /api/v1/youtube-to-mp3` |
+| 422 | The job ID is not a UUID | `GET /api/v1/jobs/{job_id}` |
 | 429 | Rate limit exceeded | Routes with a limit |
 | 500 | Internal error or separation failed | Any route |
 | 502 | Download failed, or a stream that has not started | `POST /api/v1/youtube-to-mp3` |
