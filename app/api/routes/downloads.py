@@ -218,7 +218,8 @@ async def get_file_info(request: Request, file_id: str = _FILE_ID) -> DownloadIn
 async def download_stem_file(
     request: Request,
     job_id: str = PathParam(description="The job_id in the result of the separation, not the ID of a job in the queue"),
-    filename: str = PathParam(description="The file name at the end of a link in stems, for example: song - vocals.mp3")
+    filename: str = PathParam(description="The decoded file name of a stem. Write a space, not %20. "
+                                              "For example: song - vocals.mp3")
 ):
     """
     Download a specific stem file

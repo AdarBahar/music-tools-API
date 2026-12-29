@@ -126,6 +126,8 @@ def test_the_schema_shows_the_options_that_the_api_accepts():
     for form in forms:
         assert form["model"]["enum"] == settings.supported_demucs_models_list
         assert form["output_format"]["enum"] == settings.SUPPORTED_STEM_FORMATS
+        # Without an example, the Swagger UI sends the word "string" and the API returns HTTP 400.
+        assert form["stems"]["example"] == ""
 
 
 def test_each_parameter_has_a_description():

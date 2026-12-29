@@ -31,7 +31,7 @@
               },
               "examples": {
                 "mp3_best": {
-                  "summary": "MP3, best quality (default)",
+                  "summary": "MP3, best quality",
                   "value": {
                     "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
                     "audio_quality": 0,
@@ -1342,10 +1342,10 @@
             "required": true,
             "schema": {
               "type": "string",
-              "description": "The file name at the end of a link in stems, for example: song - vocals.mp3",
+              "description": "The decoded file name of a stem. Write a space, not %20. For example: song - vocals.mp3",
               "title": "Filename"
             },
-            "description": "The file name at the end of a link in stems, for example: song - vocals.mp3"
+            "description": "The decoded file name of a stem. Write a space, not %20. For example: song - vocals.mp3"
           }
         ],
         "responses": {
@@ -1947,7 +1947,7 @@
               "mdx_extra_q"
             ],
             "title": "Model",
-            "description": "Demucs model. htdemucs: the default. htdemucs_ft: fine-tuned, about four times slower. mdx_extra: trained with extra data. mdx_extra_q: a smaller version of mdx_extra.",
+            "description": "Demucs model. htdemucs: the standard model. htdemucs_ft: fine-tuned, about four times slower. mdx_extra: trained with extra data. mdx_extra_q: a smaller version of mdx_extra.",
             "default": "htdemucs"
           },
           "output_format": {
@@ -1999,7 +1999,7 @@
               "mdx_extra_q"
             ],
             "title": "Model",
-            "description": "Demucs model. htdemucs: the default. htdemucs_ft: fine-tuned, about four times slower. mdx_extra: trained with extra data. mdx_extra_q: a smaller version of mdx_extra.",
+            "description": "Demucs model. htdemucs: the standard model. htdemucs_ft: fine-tuned, about four times slower. mdx_extra: trained with extra data. mdx_extra_q: a smaller version of mdx_extra.",
             "default": "htdemucs"
           },
           "output_format": {

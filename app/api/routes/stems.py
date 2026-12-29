@@ -41,7 +41,7 @@ _FILE = File(..., description="Audio file to separate: " + ", ".join(
     extension.lstrip(".") for extension in settings.ALLOWED_AUDIO_EXTENSIONS))
 _MODEL = Form(
     default=settings.DEFAULT_DEMUCS_MODEL,
-    description="Demucs model. htdemucs: the default. htdemucs_ft: fine-tuned, about four times slower. "
+    description="Demucs model. htdemucs: the standard model. htdemucs_ft: fine-tuned, about four times slower. "
                 "mdx_extra: trained with extra data. mdx_extra_q: a smaller version of mdx_extra.",
     json_schema_extra={"enum": settings.supported_demucs_models_list}
 )

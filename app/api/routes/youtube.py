@@ -75,7 +75,7 @@ No effect for `wav`, `flac` and `opus` | `{settings.DEFAULT_AUDIO_QUALITY}` |
 _EXAMPLE_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 # The Swagger UI shows a list of these request bodies.
 _EXAMPLES = {
-    "mp3_best": {"summary": "MP3, best quality (default)", "value": {
+    "mp3_best": {"summary": "MP3, best quality", "value": {
         "url": _EXAMPLE_URL, "audio_quality": 0, "audio_format": "mp3", "extract_metadata": True}},
     "mp3_small": {"summary": "MP3, small file", "value": {
         "url": _EXAMPLE_URL, "audio_quality": 9, "audio_format": "mp3", "extract_metadata": True}},
