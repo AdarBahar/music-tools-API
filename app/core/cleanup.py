@@ -11,7 +11,7 @@ import logging
 import threading
 import uuid
 from pathlib import Path
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager, contextmanager, nullcontext
 
 from .config import settings
 from .jobs import DIRECTORY as JOBS_DIRECTORY
@@ -176,7 +176,8 @@ def cleanup_all_directories() -> dict:
     
     for directory, name in directories_to_clean:
         try:
-            removed = cleanup_old_files(directory)
+            with _storage_lock() if directory == settings.OUTPUT_DIR else nullcontext():
+                removed = cleanup_old_files(directory)
             results[name] = {
                 "removed_files": removed,
                 "status": "success"
