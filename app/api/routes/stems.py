@@ -160,7 +160,8 @@ async def separate_stems(
                     message="Stems separated successfully",
                     job_id=result['job_id'],
                     stems=stem_files,
-                    processing_time_seconds=result['processing_time_seconds']
+                    processing_time_seconds=result['processing_time_seconds'],
+                    cached=result.get('cached', False)
                 )
                 
             except SecurityError as e:

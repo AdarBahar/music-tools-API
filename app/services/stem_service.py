@@ -17,6 +17,7 @@ from typing import Awaitable, Callable, Dict, Any, List, Optional
 from app.core.cleanup import store_completed
 from app.core.config import settings
 from app.core.filenames import truncate_utf8
+from app.core.result_cache import cache_key, file_hash, find_result, save_result
 from app.core.memory_management import (
     memory_monitor, operation_limiter, process_manager, efficient_processor, OperationLimitError,
     ServerStoppingError
@@ -60,6 +61,9 @@ def _safe_base_name(original_filename: Optional[str], max_bytes: int = 200) -> s
     # Limit by UTF-8 bytes. A file name can use 255 bytes at most, and the
     # service adds " - <stem>.<format>" (up to 14 bytes).
     return truncate_utf8(cleaned, max_bytes).strip(" _")
+
+
+DEMUCS_STEMS = ('vocals', 'drums', 'bass', 'other')
 
 
 class StemSeparationService:
@@ -254,6 +258,21 @@ class StemSeparationService:
         except Exception:
             return None
     
+    @staticmethod
+    def _find_stored_stems(key: str, stems: Optional[List[str]]) -> Optional[Dict[str, Any]]:
+        """Return the result of an equal, earlier job that has all requested stems."""
+        found = find_result(key)
+        if not found or not set(stems or DEMUCS_STEMS) <= set(found["files"]):
+            return None
+        files = {name: str(path) for name, path in found["files"].items() if name in (stems or DEMUCS_STEMS)}
+        return {
+            'success': True,
+            'job_id': Path(next(iter(files.values()))).parent.name,
+            'stem_files': files,
+            'processing_time_seconds': 0.0,
+            'cached': True
+        }
+
     async def separate_stems(
         self,
         audio_file_path: str,
@@ -296,6 +315,20 @@ class StemSeparationService:
                         raise SecurityError(f"Invalid stem name '{stem}'. Valid: {valid_stem_names}")
                     validated_stems.append(stem)
             
+            # The names of the stored files come from the original name.
+            key = cache_key(
+                "stems",
+                content=await asyncio.to_thread(file_hash, validated_audio_path),
+                name=_safe_base_name(original_filename),
+                model=validated_model,
+                format=validated_format,
+                bitrate=settings.STEM_MP3_BITRATE_KBPS if validated_format == "mp3" else None
+            )
+            stored = await asyncio.to_thread(self._find_stored_stems, key, validated_stems)
+            if stored:
+                logger.info(f"Stem separation: returned the stored result of job {stored['job_id']}")
+                return stored
+
             # Memory management: estimate required memory and check availability
             file_size = validated_audio_path.stat().st_size
             estimated_memory = efficient_processor.estimate_processing_memory(file_size, 'stem_separation')
@@ -310,6 +343,10 @@ class StemSeparationService:
 
             # Acquire operation slot with memory check
             async with operation_limiter.acquire_operation_slot(f"stem_separation_{job_id}", estimated_memory):
+                # An equal job can complete during the wait.
+                stored = await asyncio.to_thread(self._find_stored_stems, key, validated_stems)
+                if stored:
+                    return stored
                 # Check the disk after the wait. The job before this one used space in both directories.
                 if required_temp_bytes is not None:
                     self._ensure_disk_space(Path(self.temp_dir), required_temp_bytes, label="TEMP_DIR")
@@ -394,6 +431,7 @@ class StemSeparationService:
                     }
                 
                 await asyncio.to_thread(store_completed)
+                await asyncio.to_thread(save_result, key, stem_files)
                 processing_time = time.time() - start_time
                 
                 return {

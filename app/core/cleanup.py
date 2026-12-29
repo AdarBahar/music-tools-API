@@ -14,6 +14,7 @@ from pathlib import Path
 from contextlib import asynccontextmanager, contextmanager
 
 from .config import settings
+from .result_cache import DIRECTORY as CACHE_DIRECTORY
 
 logger = logging.getLogger(__name__)
 
@@ -238,7 +239,7 @@ def get_directory_stats(directory: Path) -> dict:
     
     try:
         for file_path in directory.rglob("*"):
-            if file_path.is_file():
+            if file_path.is_file() and file_path.parent.name != CACHE_DIRECTORY:
                 file_stats = file_path.stat()
                 file_count += 1
                 total_size += file_stats.st_size

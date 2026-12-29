@@ -16,6 +16,7 @@ from yt_dlp.utils import DownloadCancelled, DownloadError, ExtractorError
 
 from app.core.cleanup import store_completed
 from app.core.config import settings
+from app.core.result_cache import cache_key, find_result, save_result
 from app.core.filenames import display_name, truncate_utf8
 from app.models.responses import VideoMetadata
 
@@ -103,6 +104,38 @@ class YouTubeService:
         self.output_dir = settings.OUTPUT_DIR
         self.temp_dir = settings.TEMP_DIR
     
+    @staticmethod
+    def _cache_key(url: str, audio_quality: int, audio_format: str, extract_metadata: bool) -> str:
+        # Without metadata, the stored file name has no title.
+        return cache_key("youtube", url=url, quality=audio_quality, format=audio_format,
+                         metadata=extract_metadata)
+
+    def find_stored_audio(
+        self, url: str, audio_quality: int, audio_format: str, extract_metadata: bool
+    ) -> Optional[Dict[str, Any]]:
+        """Return the result of an equal, earlier download, if its file is still there.
+
+        `url` must be the canonical URL. Many different links point to one video.
+        """
+        found = find_result(self._cache_key(url, audio_quality, audio_format, extract_metadata))
+        if not found:
+            return None
+        path = found["files"]["audio"]
+        try:
+            size = path.stat().st_size
+        except FileNotFoundError:  # removed a moment ago
+            return None
+        file_id = path.name[:36]
+        return {
+            'success': True,
+            'file_id': file_id,
+            'filename': display_name(path.name, file_id),
+            'file_path': path,
+            'file_size_mb': round(size / (1024 * 1024), 2),
+            'metadata': VideoMetadata(**found["data"]) if found["data"] else None,
+            'cached': True
+        }
+
     def download_audio(
         self,
         url: str,
@@ -203,6 +236,11 @@ class YouTubeService:
                 # Get file size
                 file_size_mb = final_path.stat().st_size / (1024 * 1024)
                 store_completed()
+                save_result(
+                    self._cache_key(url, audio_quality, audio_format, extract_metadata),
+                    {"audio": final_path},
+                    metadata.model_dump() if metadata else None
+                )
                 
                 return {
                     'success': True,
