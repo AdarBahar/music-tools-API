@@ -281,7 +281,8 @@ class StemSeparationService:
         stems: Optional[List[str]] = None,
         original_filename: Optional[str] = None,
         before_start: Optional[Callable[[], Awaitable[None]]] = None,
-        on_progress: Optional[Callable[[float], None]] = None
+        on_progress: Optional[Callable[[float], None]] = None,
+        wait_without_limit: bool = False
     ) -> Dict[str, Any]:
         """
         Separate audio file into stems with memory management
@@ -295,6 +296,7 @@ class StemSeparationService:
             before_start: Called after the wait for a free slot and before the work starts.
                 Raise ClientDisconnectedError in it to stop the job.
             on_progress: Called in a worker thread with a value from 0 to 1.
+            wait_without_limit: Do not stop the wait for a slot after OPERATION_WAIT_SECONDS.
 
         Returns:
             Dictionary with separation results
@@ -344,7 +346,9 @@ class StemSeparationService:
             )
 
             # Acquire operation slot with memory check
-            async with operation_limiter.acquire_operation_slot(f"stem_separation_{job_id}", estimated_memory):
+            async with operation_limiter.acquire_operation_slot(
+                f"stem_separation_{job_id}", estimated_memory, wait_without_limit
+            ):
                 # An equal job can complete during the wait.
                 stored = await asyncio.to_thread(self._find_stored_stems, key, validated_stems)
                 if stored:

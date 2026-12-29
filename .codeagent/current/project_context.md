@@ -33,7 +33,7 @@ Music Tools API is a standalone REST API service for audio processing that provi
 - Smart stem naming preserving original filenames with suffixes
 - GPU use depends on the PyTorch build and the host. The code sets no device.
 - Multiple audio formats (mp3, m4a, wav, flac, aac, opus)
-- No progress tracking. Jobs run in worker threads. The request waits until the job ends.
+- A queue for separations, with progress (`/api/v1/jobs/...`). For the other routes, the request waits until the job ends.
 - Configurable quality settings (0-10 scale)
 - Professional-grade output suitable for remixing
 

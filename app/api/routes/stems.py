@@ -4,24 +4,26 @@ Stem separation API routes
 
 import os
 import logging
+import uuid
+from pathlib import Path
 from typing import Optional
 from urllib.parse import quote
 import anyio
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends, Request
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.core.rate_limit import limit
 from app.core.request_guard import guarded_route, upload_body_limit
-from app.models.responses import StemSeparationResponse, StemFiles
+from app.models.responses import JobResponse, StemSeparationResponse, StemFiles
 from app.services.stem_service import (
-    StemSeparationService, SecurityError, InsufficientStorageError, ClientDisconnectedError
+    DEMUCS_STEMS, StemSeparationService, SecurityError, InsufficientStorageError, ClientDisconnectedError
 )
 from app.core.auth import verify_api_key
 from app.core.cleanup import temp_file_manager
-from app.core.memory_management import (
-    memory_monitor, streaming_handler, OperationLimitError
-)
+from app.core.jobs import STOPPED, QueueFullError, job_queue, read_job
+from app.core.memory_management import streaming_handler, OperationLimitError, ServerStoppingError
 from app.core.metrics import MetricsContext
 from app.core.upload_validation import upload_validator
 
@@ -29,6 +31,12 @@ from app.core.upload_validation import upload_validator
 logger = logging.getLogger("uvicorn.error")
 # The guard checks the key, the rate limit and the size before the body is read.
 router = APIRouter(route_class=guarded_route(upload_body_limit))
+
+# The form fields of the two separation routes
+_FILE = File(..., description="Audio file to separate")
+_MODEL = Form(default=settings.DEFAULT_DEMUCS_MODEL, description="Demucs model to use")
+_OUTPUT_FORMAT = Form(default=settings.DEFAULT_STEM_FORMAT, description="Output format for stems")
+_STEMS = Form(default=None, description="Comma-separated list of stems to extract (vocals,drums,bass,other). If empty or null, extracts all stems.")
 
 
 async def _client_left(request: Request) -> bool:
@@ -41,6 +49,116 @@ async def _client_left(request: Request) -> bool:
     return False
 
 
+async def _store_upload(
+    file: UploadFile, model: str, output_format: str, stems: Optional[str]
+) -> tuple[Path, Optional[list[str]]]:
+    """Check the request and store the file. Return its path and the list of stems."""
+    logger.info(f"Stem separation request received: model={model}, format={output_format}, stems={stems}")
+    logger.info(f"File info: filename={file.filename}, content_type={file.content_type}")
+
+    if model not in settings.supported_demucs_models_list:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported model. Supported: {settings.supported_demucs_models_list}"
+        )
+    if output_format not in settings.SUPPORTED_STEM_FORMATS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported format. Supported: {settings.SUPPORTED_STEM_FORMATS}"
+        )
+    # An empty value selects all stems.
+    requested_stems = [s.strip() for s in (stems or "").split(",") if s.strip()] or None
+    for stem in requested_stems or []:
+        if stem not in DEMUCS_STEMS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid stem '{stem}'. Valid stems: {list(DEMUCS_STEMS)}"
+            )
+
+    # Validate the file type, content and size. Raises HTTPException on failure.
+    file_size = await upload_validator.validate_and_get_size(file)
+    logger.info(f"File validation passed: {file.filename} ({file_size / (1024*1024):.2f}MB)")
+    await file.seek(0)
+
+    # Stream the upload to a temporary file to avoid loading it into memory.
+    return await streaming_handler.stream_upload_to_temp(file), requested_stems
+
+
+async def _separate(
+    audio_path: Path, model: str, output_format: str, stems: Optional[list[str]],
+    filename: Optional[str], request: Optional[Request] = None, **options
+) -> tuple[int, StemSeparationResponse]:
+    """Run the separation. Return the HTTP status and the response body.
+
+    With `request`, the job does not start if the client left during the wait.
+    """
+    try:
+        with MetricsContext("stem_separation", wait_for_start=True) as metrics:
+            async def before_start():
+                if request is not None and await _client_left(request):
+                    raise ClientDisconnectedError()
+                metrics.start()
+
+            result = await StemSeparationService().separate_stems(
+                audio_file_path=str(audio_path),
+                model=model,
+                output_format=output_format,
+                stems=stems,
+                original_filename=filename,
+                before_start=before_start,
+                **options
+            )
+            if not result['success']:
+                metrics.record_failure()
+
+        if not result['success']:
+            # Keep the same body shape as a success, with an error status code.
+            return result.get('status_code', 500), StemSeparationResponse(
+                success=False,
+                error=result.get('error', 'Unknown error occurred')
+            )
+
+        # The periodic cleanup job removes the files after FILE_RETENTION_HOURS.
+        urls = {
+            name: f"/api/v1/download/{result['job_id']}/{quote(os.path.basename(path))}"
+            for name, path in result['stem_files'].items()
+        }
+        return 200, StemSeparationResponse(
+            success=True,
+            message="Stems separated successfully",
+            job_id=result['job_id'],
+            stems=StemFiles(**urls),
+            processing_time_seconds=result['processing_time_seconds'],
+            cached=result.get('cached', False)
+        )
+
+    except SecurityError as e:
+        logger.error(f"Security validation failed: {type(e).__name__}")
+        raise HTTPException(status_code=400, detail="Invalid request parameters")
+    except ClientDisconnectedError:
+        logger.info("The client left before the separation started")
+        raise HTTPException(status_code=499, detail="Client closed the request")
+    except InsufficientStorageError:
+        raise HTTPException(
+            status_code=507,
+            detail="The server has too little free disk space for this job"
+        )
+    except ServerStoppingError:
+        raise HTTPException(status_code=503, detail=STOPPED, headers={"Retry-After": "30"})
+    except OperationLimitError as e:
+        logger.warning(f"Server busy: {e}")
+        raise HTTPException(
+            status_code=503,
+            detail="The server is busy. Try again later.",
+            headers={"Retry-After": "30"}
+        )
+
+
+def _internal_error(error: Exception) -> HTTPException:
+    logger.error(f"Error in a stem separation request: {type(error).__name__}", exc_info=error)
+    return HTTPException(status_code=500, detail="Internal server error")
+
+
 @router.post(
     "/separate-stems",
     response_model=StemSeparationResponse,
@@ -51,10 +169,10 @@ async def _client_left(request: Request) -> bool:
 @limit(settings.RATE_LIMIT_HEAVY_OPERATIONS)
 async def separate_stems(
     request: Request,
-    file: UploadFile = File(..., description="Audio file to separate"),
-    model: str = Form(default=settings.DEFAULT_DEMUCS_MODEL, description="Demucs model to use"),
-    output_format: str = Form(default=settings.DEFAULT_STEM_FORMAT, description="Output format for stems"),
-    stems: Optional[str] = Form(default=None, description="Comma-separated list of stems to extract (vocals,drums,bass,other). If empty or null, extracts all stems.")
+    file: UploadFile = _FILE,
+    model: str = _MODEL,
+    output_format: str = _OUTPUT_FORMAT,
+    stems: Optional[str] = _STEMS
 ) -> StemSeparationResponse:
     """
     Separate audio file into stems
@@ -64,154 +182,88 @@ async def separate_stems(
     - **output_format**: Output format for stems (wav, mp3, flac)
     - **stems**: Specific stems to extract (comma-separated: vocals,drums,bass,other). If empty or null, extracts all stems.
     
-    Returns separated stem files and download URLs.
+    The request stays open until the separation ends. Returns the download URLs.
     """
     try:
-        logger.info(f"Stem separation request received: model={model}, format={output_format}, stems={stems}")
-        logger.info(f"File info: filename={file.filename}, content_type={file.content_type}")
-        
-        # Memory check before processing
-        stats = memory_monitor.get_memory_stats()
-        logger.info(f"Memory status - Available: {stats.available_memory_mb:.1f}MB, Process: {stats.process_memory_mb:.1f}MB")
-        
-        # Validate the file type, content and size. Raises HTTPException on failure.
-        file_size = await upload_validator.validate_and_get_size(file)
-        logger.info(f"File validation passed: {file.filename} ({file_size / (1024*1024):.2f}MB)")
-        
-        # Reset file position after validation
-        await file.seek(0)
-        
-        # Stream upload to temporary file to avoid loading into memory
-        temp_file_path = await streaming_handler.stream_upload_to_temp(file)
-        
-        # Use context manager for guaranteed cleanup
-        async with temp_file_manager(str(temp_file_path)) as managed_temp_path:
+        path, requested_stems = await _store_upload(file, model, output_format, stems)
+        async with temp_file_manager(str(path)):
+            status, body = await _separate(
+                path, model, output_format, requested_stems, file.filename, request=request)
+        return body if status == 200 else JSONResponse(status_code=status, content=body.model_dump())
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise _internal_error(e)
+
+
+def _job_response(job: dict) -> JobResponse:
+    return JobResponse(status_url=f"/api/v1/jobs/{job['job_id']}", **job)
+
+
+@router.post(
+    "/jobs/separate-stems",
+    response_model=JobResponse,
+    status_code=202,
+    summary="Separate audio into stems in the background",
+    description="The same as /separate-stems, but the response arrives after the upload. Read the state of the job at status_url.",
+    dependencies=[Depends(verify_api_key)]
+)
+@limit(settings.RATE_LIMIT_HEAVY_OPERATIONS)
+async def queue_stem_separation(
+    request: Request,
+    file: UploadFile = _FILE,
+    model: str = _MODEL,
+    output_format: str = _OUTPUT_FORMAT,
+    stems: Optional[str] = _STEMS
+) -> JobResponse:
+    """Put a separation into the queue. The parameters are the same as for /separate-stems."""
+    try:
+        job_queue.check_space()
+        path, requested_stems = await _store_upload(file, model, output_format, stems)
+        filename = file.filename
+
+        async def run(store_progress) -> dict:
             try:
-                # Validate model
-                if model not in settings.supported_demucs_models_list:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=f"Unsupported model. Supported: {settings.supported_demucs_models_list}"
-                    )
-                
-                # Validate output format
-                if output_format not in settings.SUPPORTED_STEM_FORMATS:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=f"Unsupported format. Supported: {settings.SUPPORTED_STEM_FORMATS}"
-                    )
-                
-                # Parse stems list - default to all stems if empty/null
-                requested_stems = None
-                valid_stems = ['vocals', 'drums', 'bass', 'other']
+                status, body = await _separate(
+                    path, model, output_format, requested_stems, filename,
+                    on_progress=store_progress, wait_without_limit=True)
+            except HTTPException as e:
+                return {"status": "failed", "error": e.detail, "status_code": e.status_code}
+            if status != 200:
+                return {"status": "failed", "error": body.error, "status_code": status}
+            return {"status": "completed", "progress": 1.0, "result": body.model_dump()}
 
-                if stems and stems.strip():  # Check for non-empty string
-                    requested_stems = [s.strip() for s in stems.split(',') if s.strip()]
-                    for stem in requested_stems:
-                        if stem not in valid_stems:
-                            raise HTTPException(
-                                status_code=400,
-                                detail=f"Invalid stem '{stem}'. Valid stems: {valid_stems}"
-                            )
-                # If stems is None, empty string, or only whitespace, requested_stems remains None
-                # This will default to all stems in the service layer
-                
-                # Process the separation with memory management
-                stem_service = StemSeparationService()
-                
-                # Track processing time with metrics
-                with MetricsContext("stem_separation", wait_for_start=True) as metrics:
-                    async def before_start():
-                        if await _client_left(request):
-                            raise ClientDisconnectedError()
-                        metrics.start()
-
-                    result = await stem_service.separate_stems(
-                        audio_file_path=managed_temp_path,
-                        model=model,
-                        output_format=output_format,
-                        stems=requested_stems,
-                        original_filename=file.filename,
-                        before_start=before_start
-                    )
-                    if not result['success']:
-                        metrics.record_failure()
-                
-                if not result['success']:
-                    # Keep the same body shape as a success, with an error status code.
-                    return JSONResponse(
-                        status_code=result.get('status_code', 500),
-                        content=StemSeparationResponse(
-                            success=False,
-                            error=result.get('error', 'Unknown error occurred')
-                        ).model_dump()
-                    )
-                
-                # Generate download URLs for stems
-                stem_files = StemFiles()
-                for stem_name, file_path in result['stem_files'].items():
-                    download_url = f"/api/v1/download/{result['job_id']}/{quote(os.path.basename(file_path))}"
-                    setattr(stem_files, stem_name, download_url)
-                
-                # The periodic cleanup job removes the files after FILE_RETENTION_HOURS.
-                
-                return StemSeparationResponse(
-                    success=True,
-                    message="Stems separated successfully",
-                    job_id=result['job_id'],
-                    stems=stem_files,
-                    processing_time_seconds=result['processing_time_seconds'],
-                    cached=result.get('cached', False)
-                )
-                
-            except SecurityError as e:
-                # Handle security validation errors specifically
-                logger.error(f"Security validation failed: {type(e).__name__}")
-                raise HTTPException(
-                    status_code=400,
-                    detail="Invalid request parameters"
-                )
-            except ClientDisconnectedError:
-                logger.info("The client left before the separation started")
-                raise HTTPException(status_code=499, detail="Client closed the request")
-            except InsufficientStorageError:
-                raise HTTPException(
-                    status_code=507,
-                    detail="The server has too little free disk space for this job"
-                )
-            except OperationLimitError as e:
-                logger.warning(f"Server busy: {e}")
-                raise HTTPException(
-                    status_code=503,
-                    detail="The server is busy. Try again later.",
-                    headers={"Retry-After": "30"}
-                )
-            except HTTPException:
-                raise
-            except Exception as e:
-                logger.error(f"Error in separate_stems: {type(e).__name__}", exc_info=True)
-                raise HTTPException(
-                    status_code=500,
-                    detail="Internal server error"
-                )
-        # temp_file_manager automatically cleans up the temporary file here
-    
-    except SecurityError as e:
-        # Handle security validation errors specifically
-        logger.error(f"Security validation failed: {type(e).__name__}")
+        job = await job_queue.add(run, on_end=lambda: path.unlink(missing_ok=True))
+        return _job_response(job)
+    except QueueFullError:
         raise HTTPException(
-            status_code=400,
-            detail="Invalid request parameters"
+            status_code=503,
+            detail="The queue is full. Try again later.",
+            headers={"Retry-After": "60"}
         )
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error in separate_stems: {type(e).__name__}: {str(e)}")
-        logger.exception("Full traceback:")
-        raise HTTPException(
-            status_code=500,
-            detail=f"Internal server error: {type(e).__name__}"
-        )
+        raise _internal_error(e)
+
+
+@router.get(
+    "/jobs/{job_id}",
+    response_model=JobResponse,
+    summary="Get the state of a job",
+    description="The status is queued, running, completed or failed. A completed job has the result.",
+    dependencies=[Depends(verify_api_key)]
+)
+@limit(settings.RATE_LIMIT_INFO_OPERATIONS)
+async def get_job(request: Request, job_id: uuid.UUID) -> JobResponse:
+    """Get the state and the progress of a job from /jobs/separate-stems."""
+    try:
+        job = await run_in_threadpool(read_job, str(job_id))
+    except Exception as e:
+        raise _internal_error(e)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return _job_response(job)
 
 
 @router.get(

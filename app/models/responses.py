@@ -2,7 +2,7 @@
 Pydantic models for API responses
 """
 
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, Literal
 from datetime import datetime
 from pydantic import BaseModel
 
@@ -48,6 +48,18 @@ class StemSeparationResponse(BaseModel):
     processing_time_seconds: Optional[float] = None
     cached: bool = False  # True for the stored result of an equal, earlier request
     error: Optional[str] = None
+
+
+class JobResponse(BaseModel):
+    """State of a job in the queue"""
+    job_id: str
+    status: Literal["queued", "running", "completed", "failed"]
+    progress: float  # 0 to 1
+    created_at: datetime  # UTC
+    status_url: str
+    result: Optional[StemSeparationResponse] = None  # when the status is "completed"
+    error: Optional[str] = None  # when the status is "failed"
+    status_code: Optional[int] = None  # the HTTP status of the direct route for this error
 
 
 class DownloadInfo(BaseModel):

@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     # Stem separations at the same time. Each one loads torch and the model, and uses all CPU cores.
     MAX_CONCURRENT_OPERATIONS: int = 1  # In each API process
     OPERATION_WAIT_SECONDS: int = 30  # How long a request waits for a free slot before a 503
+    MAX_QUEUED_JOBS: int = Field(default=10, ge=0)  # Jobs that wait in each API process
     STREAMING_CHUNK_SIZE: int = 1024 * 1024  # 1MB chunks for file copies
     PROCESS_MEMORY_LIMIT_MB: int = 4096  # 4GB limit for subprocess operations
     MEMORY_CHECK_INTERVAL: int = 10  # Check memory every 10 seconds during processing
