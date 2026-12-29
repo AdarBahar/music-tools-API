@@ -22,8 +22,8 @@ from app.services.stem_service import (
 )
 from app.core.auth import verify_api_key
 from app.core.cleanup import temp_file_manager
-from app.core.jobs import QueueFullError, job_queue, read_job
-from app.core.memory_management import streaming_handler, OperationLimitError
+from app.core.jobs import STOPPED, QueueFullError, job_queue, read_job
+from app.core.memory_management import streaming_handler, OperationLimitError, ServerStoppingError
 from app.core.metrics import MetricsContext
 from app.core.upload_validation import upload_validator
 
@@ -143,6 +143,8 @@ async def _separate(
             status_code=507,
             detail="The server has too little free disk space for this job"
         )
+    except ServerStoppingError:
+        raise HTTPException(status_code=503, detail=STOPPED, headers={"Retry-After": "30"})
     except OperationLimitError as e:
         logger.warning(f"Server busy: {e}")
         raise HTTPException(

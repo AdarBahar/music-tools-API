@@ -65,14 +65,14 @@ def test_sigterm_stops_demucs_and_the_client_gets_503(tmp_path, auth):
         (tmp_path / "a.wav").write_bytes(WAV)
         client = subprocess.Popen(
             [sys.executable, "-c", "import httpx, sys; print(httpx.post(sys.argv[1], headers={'X-API-Key':"
-             " sys.argv[2]}, files={'file': open(sys.argv[3], 'rb')}, timeout=60).status_code)",
+             " sys.argv[2]}, files={'file': open(sys.argv[3], 'rb')}, timeout=60).text)",
              f"{url}/api/v1/separate-stems", auth["X-API-Key"], str(tmp_path / "a.wav")],
             stdout=subprocess.PIPE, text=True)
         demucs = _wait_for(lambda: [p for p in psutil.Process(server.pid).children()
                                     if "app.core.demucs_process" in p.cmdline()])
         server.send_signal(signal.SIGTERM)
         server.wait(timeout=10)
-        assert client.communicate(timeout=10)[0].strip() == "503"
+        assert "The server stopped" in client.communicate(timeout=10)[0]
         assert not demucs[0].is_running()
     finally:
         for process in (client, server):

@@ -24,7 +24,7 @@ from app.core.request_id import request_id
 logger = logging.getLogger(__name__)
 
 DIRECTORY = ".jobs"
-STOPPED = "The server stopped before the job was complete. Send the job again."
+STOPPED = "The server stopped before the job was complete. Send the request again."
 
 # Runs the job. It gets a function that stores a progress value from 0 to 1.
 # It returns the fields of the final state: status, result, error and status_code.
