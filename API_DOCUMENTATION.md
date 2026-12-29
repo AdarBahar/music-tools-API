@@ -476,7 +476,8 @@ Get storage statistics for the upload, output, and temp directories.
   "cleanup_info": {
     "cleanup_interval_hours": 24,
     "file_retention_hours": 48,
-    "max_file_size_mb": 100
+    "max_file_size_mb": 100,
+    "max_output_size_mb": 0
   }
 }
 ```

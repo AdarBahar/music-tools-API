@@ -185,7 +185,7 @@ class ProcessResourceManager:
                         max_memory = max(max_memory, memory_mb)
                         
                         if memory_mb > settings.PROCESS_MEMORY_LIMIT_MB:
-                            logger.error(f"Process {operation_name} exceeded memory limit: {memory_mb}MB")
+                            logger.error(f"Process {operation_name} (PID {process.pid}) exceeded memory limit: {memory_mb}MB")
                             process.terminate()
                             break
                         
@@ -194,7 +194,7 @@ class ProcessResourceManager:
                     except (psutil.NoSuchProcess, psutil.AccessDenied):
                         break
                 
-                logger.info(f"Process {operation_name} completed. Peak memory usage: {max_memory:.1f}MB")
+                logger.info(f"Process {operation_name} (PID {process.pid}) completed. Peak memory usage: {max_memory:.1f}MB")
                 
             except Exception as e:
                 logger.error(f"Error monitoring process {operation_name}: {e}")
