@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The errors of the YouTube, stem, `/api/v1/cleanup`, `/api/v1/stats` and `/metrics` routes no longer contain exception text with server paths.
 
 ### Fixed
+- The service stops immediately while a separation runs. It stops the Demucs and ffmpeg processes, and the client gets a 503. Before, the server waited for the separation, and Demucs could continue without the server.
 - yt-dlp has the JavaScript runtime (Deno) that it needs for all YouTube formats.
 - `scripts/build_dist.sh` no longer puts `.env` with the API keys into the archive.
 - `/health` returns HTTP 200 with the status `degraded` when Redis is not available. It returned 503, but the API works without Redis. The Redis check stops after 2 seconds for each network step.
