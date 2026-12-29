@@ -5,17 +5,18 @@ YouTube to MP3 API routes
 import logging
 import re
 import time
-from typing import Optional
+from typing import Optional, Union
 from urllib.parse import parse_qs, urlparse
 from fastapi import APIRouter, HTTPException, Depends, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from app.models.requests import YouTubeToMP3Request
-from app.models.responses import YouTubeToMP3Response
+from app.models.responses import RequestTimeoutError, VideoInfoResponse, YouTubeToMP3Response
 from app.services.youtube_service import YouTubeService
 from app.core.auth import verify_api_key
 from app.core.config import settings
+from app.core.openapi import errors
 from app.core.rate_limit import limit
 from app.core.request_guard import guarded_route, json_body_limit
 from app.core.metrics import MetricsContext
@@ -40,6 +41,22 @@ _VIDEO_PATH = re.compile(r'/(?:shorts|live|embed|v)/([A-Za-z0-9_-]+)/?')
 # Fields of a yt-dlp format that the client gets. The raw format also has
 # signed media URLs, request headers and cookies.
 _AUDIO_FORMAT_FIELDS = ('format_id', 'ext', 'acodec', 'abr', 'asr', 'audio_channels', 'filesize')
+
+# A download that fails has the body of a success. The other errors have "detail", but the
+# rate limit and the time limit have "error". A generated client can use the first model
+# that fits, so the model with more required fields comes first.
+_CONVERSION_ERRORS = errors(400, 401, 413, 429, 500) | {
+    422: {
+        "description": "Invalid request body, a live stream, or a video over a limit",
+        "content": {"application/json": {"schema": {"anyOf": [
+            {"$ref": "#/components/schemas/YouTubeToMP3Response"},
+            {"$ref": "#/components/schemas/HTTPValidationError"},  # no required field
+        ]}}},
+    },
+    502: {"model": YouTubeToMP3Response, "description": "The download from YouTube failed"},
+    504: {"model": Union[RequestTimeoutError, YouTubeToMP3Response],
+          "description": "The download took too long"},
+}
 
 
 def canonical_video_url(url: str) -> Optional[str]:
@@ -103,6 +120,7 @@ def validate_youtube_url(url: str) -> bool:
     
     **Authentication:** Requires valid API key when authentication is enabled.
     """,
+    responses=_CONVERSION_ERRORS,
     dependencies=[Depends(verify_api_key)]
 )
 @limit(settings.RATE_LIMIT_HEAVY_OPERATIONS)
@@ -193,6 +211,7 @@ async def youtube_to_mp3(
     "/youtube-info",
     summary="Get YouTube video information",
     description="Extract metadata from a YouTube video without downloading. Requires authentication when enabled.",
+    responses={200: {"model": VideoInfoResponse}} | errors(400, 401, 429),
     dependencies=[Depends(verify_api_key)]
 )
 @limit(settings.RATE_LIMIT_LIGHT_OPERATIONS)

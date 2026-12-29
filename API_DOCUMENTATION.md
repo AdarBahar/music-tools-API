@@ -25,6 +25,8 @@ The Swagger UI, ReDoc, and the OpenAPI schema exist only when `DEBUG=true`. Othe
 - **ReDoc**: `http://localhost:8000/redoc`
 - **OpenAPI schema**: `http://localhost:8000/openapi.json`
 
+The repository has the same schema, for the default settings, in [openapi.json](openapi.json). Use it for a client generator or for Postman. It does not need `DEBUG=true`.
+
 ## Authentication
 
 API key checks are off by default (`REQUIRE_API_KEY=false`). The file `.env.example` turns the checks on with an empty key list, so a new installation refuses requests until you set `VALID_API_KEYS`. To turn them on, set `REQUIRE_API_KEY=true` and set `VALID_API_KEYS` to a comma-separated list of keys. The API writes a warning to the log at startup when the checks are off and `API_HOST` is not a loopback address. Send a key in the `X-API-Key` header.
