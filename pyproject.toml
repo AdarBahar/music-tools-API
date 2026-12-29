@@ -66,7 +66,6 @@ audio = [
     "torch>=2.1",
     "torchaudio>=2.1",
     "torchcodec",
-    "librosa>=0.10.0,<1.0.0",
 ]
 cpu = ["torch>=2.1", "torchaudio>=2.1", "torchcodec"]
 gpu = ["torch>=2.1", "torchaudio>=2.1", "torchcodec"]
@@ -174,7 +173,6 @@ strict_equality = true
 module = [
     "yt_dlp.*",
     "demucs.*",
-    "librosa.*",
     "soundfile.*",
     "torchaudio.*",
 ]

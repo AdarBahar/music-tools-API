@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - **BREAKING**: `requirements.txt`, `requirements-core.txt`, `requirements-audio.txt` and `setup.py`. `pyproject.toml` has the dependencies and `uv.lock` has the exact versions. Install with `uv sync --frozen --extra audio --extra cpu`.
 - The setting `FILE_UPLOAD_TIMEOUT`. It had no effect.
+- The dependency `librosa`. The API did not use it.
 - The API does not copy the variables of `.env` into its process environment. The settings of the API still come from `.env`. Set a variable for yt-dlp, Demucs or a proxy (for example `HTTPS_PROXY`) in the environment of the service.
 
 ### Security
