@@ -16,23 +16,22 @@ ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = main.app.openapi()
 OPERATIONS = {(method, path): operation for path, item in SCHEMA["paths"].items()
               for method, operation in item.items()}
-PUBLIC = {("get", "/"), ("get", "/health")}
+NO_KEY = {("get", "/"): None, ("get", "/health"): [{}, {"ApiKey": []}]}  # /health shows more with a key
 
 
 def test_openapi_json_is_up_to_date(tmp_path):
     new = tmp_path / "openapi.json"
     subprocess.run([sys.executable, str(ROOT / "scripts" / "export_openapi.py"), str(new)], check=True)
-    # No diff of the full text here: it has 3000 lines.
-    assert new.read_text() == (ROOT / "openapi.json").read_text(), "Run: python scripts/export_openapi.py"
+    same = new.read_text() == (ROOT / "openapi.json").read_text()  # pytest prints no diff of 3000 lines
+    assert same, "Run: python scripts/export_openapi.py"
 
 
 def test_the_key_is_a_security_scheme():
     scheme = SCHEMA["components"]["securitySchemes"]["ApiKey"]
     assert (scheme["type"], scheme["in"], scheme["name"]) == ("apiKey", "header", settings.API_KEY_HEADER)
     for key, operation in OPERATIONS.items():
-        needs_key = key not in PUBLIC
-        assert (operation.get("security") == [{"ApiKey": []}]) is needs_key, key
-        assert ("401" in operation["responses"]) is needs_key, key
+        assert operation.get("security") == NO_KEY.get(key, [{"ApiKey": []}]), key
+        assert ("401" in operation["responses"]) is (key not in NO_KEY), key
 
 
 def test_routes_with_a_limit_list_the_429():
@@ -54,6 +53,23 @@ def test_each_response_has_the_504_the_request_id_and_a_body():
         for status, response in operation["responses"].items():
             assert "X-Request-ID" in response["headers"], (key, status)
             assert all(content["schema"] for content in response["content"].values()), (key, status)
+
+
+@pytest.mark.parametrize("path,status,body,model", [
+    ("youtube-to-mp3", "422", {"success": False, "error": "x"}, "YouTubeToMP3Response"),
+    ("youtube-to-mp3", "422", {"detail": []}, "HTTPValidationError"),
+    ("youtube-to-mp3", "504", {"success": False, "error": "x"}, "YouTubeToMP3Response"),
+    ("youtube-to-mp3", "504", {"success": False, "error": "x", "timeout_seconds": 1}, "RequestTimeoutError"),
+    ("separate-stems", "503", {"success": False, "error": "x"}, "StemSeparationResponse"),
+    ("separate-stems", "503", {"detail": "x"}, "ErrorDetail"),
+    ("separate-stems", "504", {"success": False, "error": "x"}, "StemSeparationResponse"),
+    ("separate-stems", "504", {"success": False, "error": "x", "timeout_seconds": 1}, "RequestTimeoutError"),
+])
+def test_the_first_model_that_fits_is_the_correct_one(path, status, body, model):
+    content = OPERATIONS["post", f"/api/v1/{path}"]["responses"][status]["content"]
+    names = [option["$ref"].rsplit("/", 1)[1] for option in content["application/json"]["schema"]["anyOf"]]
+    schemas = SCHEMA["components"]["schemas"]
+    assert next(n for n in names if set(schemas[n].get("required", ())) <= set(body)) == model
 
 
 def test_files_and_metrics_are_not_json():
@@ -82,7 +98,7 @@ def test_a_real_response_has_exactly_the_fields_of_its_model(client, auth, monke
             {"format_id": "140", "ext": "m4a", "acodec": "aac", "vcodec": "none", "abr": 129.5, "asr": 44100}]})
     params = {"url": "https://youtu.be/abc"} if path.endswith("youtube-info") else None
     body = client.request(method, path, headers=auth, params=params).json()
-    # An extra field at any level fails here. "timestamp" can have a different text form.
+    # An extra field fails here, but not in the checks of /health. "timestamp" can have a different text form.
     parsed = model.model_validate(body).model_dump(exclude_unset=True)
     if path == "/health":
         body.pop("timestamp"), parsed.pop("timestamp")

@@ -41,12 +41,14 @@ _MODEL = Form(default=settings.DEFAULT_DEMUCS_MODEL, description="Demucs model t
 _OUTPUT_FORMAT = Form(default=settings.DEFAULT_STEM_FORMAT, description="Output format for stems")
 _STEMS = Form(default=None, description="Comma-separated list of stems to extract (vocals,drums,bass,other). If empty or null, extracts all stems.")
 
-# A separation that fails has the body of a success. The other errors have "detail".
+# A separation that fails has the body of a success. The other errors have "detail", but the
+# rate limit and the time limit have "error". A generated client can use the first model
+# that fits, so the model with more required fields comes first.
 _SEPARATION_ERRORS = errors(400, 401, 413, 429, 507) | {
     500: {"model": Union[StemSeparationResponse, ErrorDetail], "description": "The separation failed"},
     503: {"model": Union[StemSeparationResponse, ErrorDetail], "headers": RETRY_AFTER,
           "description": "The server is busy, has too little free memory, or stops"},
-    504: {"model": Union[StemSeparationResponse, RequestTimeoutError],
+    504: {"model": Union[RequestTimeoutError, StemSeparationResponse],
           "description": "The separation took too long"},
 }
 _QUEUE_ERRORS = errors(400, 401, 413, 429, 500) | {

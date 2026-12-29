@@ -131,10 +131,10 @@
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/YouTubeToMP3Response"
+                      "$ref": "#/components/schemas/RequestTimeoutError"
                     },
                     {
-                      "$ref": "#/components/schemas/RequestTimeoutError"
+                      "$ref": "#/components/schemas/YouTubeToMP3Response"
                     }
                   ],
                   "title": "Response 504 Youtube To Mp3 Api V1 Youtube To Mp3 Post"
@@ -154,10 +154,10 @@
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/HTTPValidationError"
+                      "$ref": "#/components/schemas/YouTubeToMP3Response"
                     },
                     {
-                      "$ref": "#/components/schemas/YouTubeToMP3Response"
+                      "$ref": "#/components/schemas/HTTPValidationError"
                     }
                   ]
                 }
@@ -426,10 +426,10 @@
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/StemSeparationResponse"
+                      "$ref": "#/components/schemas/RequestTimeoutError"
                     },
                     {
-                      "$ref": "#/components/schemas/RequestTimeoutError"
+                      "$ref": "#/components/schemas/StemSeparationResponse"
                     }
                   ],
                   "title": "Response 504 Separate Stems Api V1 Separate Stems Post"
@@ -1702,7 +1702,13 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {},
+          {
+            "ApiKey": []
+          }
+        ]
       }
     },
     "/metrics": {

@@ -42,17 +42,19 @@ _VIDEO_PATH = re.compile(r'/(?:shorts|live|embed|v)/([A-Za-z0-9_-]+)/?')
 # signed media URLs, request headers and cookies.
 _AUDIO_FORMAT_FIELDS = ('format_id', 'ext', 'acodec', 'abr', 'asr', 'audio_channels', 'filesize')
 
-# A download that fails has the body of a success. The other errors have "detail".
+# A download that fails has the body of a success. The other errors have "detail", but the
+# rate limit and the time limit have "error". A generated client can use the first model
+# that fits, so the model with more required fields comes first.
 _CONVERSION_ERRORS = errors(400, 401, 413, 429, 500) | {
     422: {
         "description": "Invalid request body, a live stream, or a video over a limit",
         "content": {"application/json": {"schema": {"anyOf": [
-            {"$ref": "#/components/schemas/HTTPValidationError"},
             {"$ref": "#/components/schemas/YouTubeToMP3Response"},
+            {"$ref": "#/components/schemas/HTTPValidationError"},  # no required field
         ]}}},
     },
     502: {"model": YouTubeToMP3Response, "description": "The download from YouTube failed"},
-    504: {"model": Union[YouTubeToMP3Response, RequestTimeoutError],
+    504: {"model": Union[RequestTimeoutError, YouTubeToMP3Response],
           "description": "The download took too long"},
 }
 

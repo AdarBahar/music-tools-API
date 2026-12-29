@@ -256,7 +256,7 @@ def _redact_url(url: str) -> str:
 @app.get("/health", responses={
     200: {"model": HealthResponse, "description": "The status is healthy or degraded"},
     503: {"model": HealthResponse, "description": "The status is unhealthy"},
-} | errors(429))
+} | errors(429), openapi_extra={"security": [{}, {"ApiKey": []}]})  # the key is optional
 @limit(settings.RATE_LIMIT_INFO_OPERATIONS)
 async def health_check(request: Request):
     """
