@@ -434,7 +434,8 @@ Get storage statistics for the upload, output, and temp directories.
   "cleanup_info": {
     "cleanup_interval_hours": 24,
     "file_retention_hours": 48,
-    "max_file_size_mb": 100
+    "max_file_size_mb": 100,
+    "max_output_size_mb": 0
   }
 }
 ```
@@ -489,6 +490,7 @@ The file `.env.example` lists all settings with comments. These settings are the
 | `OPERATION_WAIT_SECONDS` | `30` | How long a stem request waits for a free slot before a 503 |
 | `CLEANUP_INTERVAL_HOURS` | `24` | How often the cleanup job runs |
 | `FILE_RETENTION_HOURS` | `48` | How long output files stay on the server |
+| `MAX_OUTPUT_SIZE_MB` | `0` | Largest size of the output directory. The API removes the results with the oldest last use first, but none from the last 15 minutes. `0` means no limit |
 | `DEFAULT_AUDIO_QUALITY` | `0` | Default `audio_quality` |
 | `DEFAULT_AUDIO_FORMAT` | `mp3` | Default `audio_format` |
 | `DEFAULT_DEMUCS_MODEL` | `htdemucs` | Default `model` |

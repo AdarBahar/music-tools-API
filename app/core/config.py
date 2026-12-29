@@ -3,7 +3,7 @@ Configuration settings for the Music Tools API Service
 """
 
 from pathlib import Path
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -61,6 +61,8 @@ class Settings(BaseSettings):
     # Cleanup Configuration
     CLEANUP_INTERVAL_HOURS: int = 24
     FILE_RETENTION_HOURS: int = 48
+    # Largest size of OUTPUT_DIR. The results with the oldest last use go first. 0 means no limit.
+    MAX_OUTPUT_SIZE_MB: int = Field(default=0, ge=0)
     
     # YouTube Download Settings
     DEFAULT_AUDIO_QUALITY: int = 0  # 0 = best, 10 = worst

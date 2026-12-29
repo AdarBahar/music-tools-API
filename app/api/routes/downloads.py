@@ -284,7 +284,8 @@ async def get_storage_stats(request: Request) -> StatsResponse:
         cleanup_info = {
             "cleanup_interval_hours": settings.CLEANUP_INTERVAL_HOURS,
             "file_retention_hours": settings.FILE_RETENTION_HOURS,
-            "max_file_size_mb": settings.MAX_FILE_SIZE_MB
+            "max_file_size_mb": settings.MAX_FILE_SIZE_MB,
+            "max_output_size_mb": settings.MAX_OUTPUT_SIZE_MB
         }
 
         return StatsResponse(

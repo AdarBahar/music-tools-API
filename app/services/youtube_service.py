@@ -14,6 +14,7 @@ from typing import Optional, Dict, Any, Callable
 import yt_dlp
 from yt_dlp.utils import DownloadCancelled, DownloadError, ExtractorError
 
+from app.core.cleanup import store_completed
 from app.core.config import settings
 from app.core.filenames import display_name, truncate_utf8
 from app.models.responses import VideoMetadata
@@ -201,6 +202,7 @@ class YouTubeService:
                 
                 # Get file size
                 file_size_mb = final_path.stat().st_size / (1024 * 1024)
+                store_completed()
                 
                 return {
                     'success': True,
