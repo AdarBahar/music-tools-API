@@ -1,4 +1,6 @@
+import fcntl
 import os
+import threading
 import time
 import uuid
 
@@ -79,6 +81,20 @@ def test_a_link_is_removed_and_its_target_stays(store, tmp_path_factory):
         store(5)
     enforce_storage_limit()
     assert outside.exists() and not link.is_symlink()
+
+
+def test_only_one_process_removes_results(store):
+    """Two processes that remove the same results at one time would both remove too much."""
+    paths = [store(100 + i) for i in range(5)]
+    other_process = os.open(settings.OUTPUT_DIR, os.O_RDONLY)
+    fcntl.flock(other_process, fcntl.LOCK_EX)
+    thread = threading.Thread(target=enforce_storage_limit)
+    thread.start()
+    thread.join(0.3)
+    assert thread.is_alive() and all(p.exists() for p in paths)
+    os.close(other_process)  # also releases the lock
+    thread.join(5)
+    assert sum(p.exists() for p in paths) == 3
 
 
 def test_an_error_does_not_fail_the_job(monkeypatch):
