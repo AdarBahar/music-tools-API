@@ -81,3 +81,16 @@ def test_the_page_polls_slower_than_the_nginx_limit(client):
     rate = int(re.search(r"zone=api:\S+ rate=(\d+)r/m", (ROOT / "nginx.conf").read_text()).group(1))
     seconds = int(re.search(r"polls < 6 \? 5000 : (\d+)000", client.get("/ui").text).group(1))
     assert 60 / seconds < rate
+
+
+def test_the_page_stops_old_work_and_keeps_its_controls(client):
+    # The suite has no browser, so this test only makes sure that the four lines stay in the page.
+    page = client.get("/ui").text
+    key_form = page[page.index("function showKeyForm"):page.index('$("key-form").addEventListener')]
+    assert '$("lanes").querySelectorAll("audio")) audio.pause()' in key_form
+    failed = page[page.index('job.status === "failed"'):page.index("mixer.progress(job.progress)")]
+    assert "song ? reason" in failed and "choose the file again" in failed
+    save_all = page[page.index('$("save-all").addEventListener'):page.index("new ResizeObserver")]
+    assert save_all.index("await pause") < save_all.index("if (current !== run) return")
+    start = page[page.index("const first = run"):]
+    assert start.index('$("change-key").hidden = !key') < start.index("persist(")

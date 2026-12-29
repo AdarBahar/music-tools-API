@@ -321,6 +321,7 @@ function count(section, text) {
 function showKeyForm(message) {
   mixer.stop();
   $("player").pause();
+  for (const audio of $("lanes").querySelectorAll("audio")) audio.pause();  // the stems of a long song
   $("change-key").hidden = true;
   fail($("key-form"), message);
   if ($("key-form").hidden) $("key").value = "";
@@ -537,7 +538,8 @@ async function follow(current) {
     if (job.status === "failed") {
       saveSession({ jobUrl: null, stems: null });
       showSplitForm();
-      return fail(section, job.error || "The split failed. Try again.");
+      const reason = job.error || "The split failed. Try again.";
+      return fail(section, song ? reason : `${reason} To split this song again, choose the file again.`);
     }
     mixer.progress(job.progress);
     say(section, job.status === "queued" ? "Waiting for an earlier job to end."
@@ -774,7 +776,12 @@ const mixer = {
 $("play").addEventListener("click", () => mixer.playing ? (mixer.stop(), mixer.tick()) : mixer.play());
 $("seek").addEventListener("input", () => mixer.seek(Number($("seek").value)));
 $("save-all").addEventListener("click", async () => {
-  for (const lane of mixer.lanes) { save(lane.url, lane.file.name); await pause(400); }
+  const current = run;
+  for (const lane of mixer.lanes) {
+    save(lane.url, lane.file.name);
+    await pause(400);
+    if (current !== run) return;
+  }
 });
 new ResizeObserver(() => { mixer.wires(); if (mixer.duration) mixer.tick(); }).observe($("split"));
 
@@ -818,6 +825,7 @@ async function open() {
 }
 
 const first = run;
+$("change-key").hidden = !key;  // the first answer can take a minute
 persist(() => api("/api/v1/models"), () => {
   show($("source"));
   say($("source"), "The server does not accept requests now. This page tries again by itself.");
