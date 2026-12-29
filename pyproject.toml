@@ -107,6 +107,9 @@ version = {attr = "app.__version__"}
 where = ["."]
 include = ["app*"]
 
+[tool.setuptools.package-data]
+app = ["ui/*.html"]
+
 [tool.uv]
 # uv 0.6 reads uv.lock incorrectly. Dependabot has its own uv, so do not use a very new minimum.
 required-version = ">=0.13.7"

@@ -174,7 +174,7 @@ audio { width: 100%; display: block; }
         <div><label for="stem-format">Format</label><select id="stem-format"></select></div>
         <button class="main" id="split-button">Split</button>
       </div>
-      <p class="soft">A full song takes several minutes. You can close this page and come back to it.</p>
+      <p class="soft">A full song takes several minutes. After the upload, you can close this page and come back to it.</p>
     </form>
     <p class="status" role="status"></p>
     <div class="transport" id="transport" hidden>
@@ -221,6 +221,8 @@ let requests = new AbortController();
 function cancel() {
   requests.abort();
   requests = new AbortController();
+  $("convert").disabled = $("file").disabled = $("split-button").disabled = false;
+  say($("source"), ""); say($("split"), "");
   return ++run;
 }
 
@@ -257,20 +259,24 @@ async function api(path, options = {}) {
   if (response.status === 429) throw new ApiError("Too many requests. Wait a minute, then try again.", 429);
   throw new ApiError(detail || body.error || `The server returned error ${response.status}.`, response.status);
 }
-/** Download a file. A limit or a short interruption must not lose a finished job, so try again. */
-async function getFile(path, name) {
+/** Do a request again after a limit or a short interruption. */
+async function persist(request, onWait = () => {}) {
   const current = run;
   for (const wait of [5, 10, 20, 30, 0]) {
     try {
-      const blob = await (await api(path)).blob();
-      return new File([blob], name, { type: blob.type });
+      return await request();
     } catch (error) {
       if (!wait || current !== run || ![0, 429, 503].includes(error.status ?? 0)) throw error;
+      onWait();
       await pause(wait * 1000);
       if (current !== run) throw error;
     }
   }
 }
+const getFile = (path, name) => persist(async () => {
+  const blob = await (await api(path)).blob();
+  return new File([blob], name, { type: blob.type });
+});
 
 /* ---------- small helpers ---------- */
 
@@ -278,7 +284,11 @@ const say = (section, text) => { section.querySelector(".status").textContent = 
 const fail = (section, error) => { section.querySelector(".error").textContent = error ? error.message || String(error) : ""; };
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const capital = text => text[0].toUpperCase() + text.slice(1);
-const pause = ms => new Promise(done => setTimeout(done, ms));
+/** Wait. cancel() ends the wait, so the caller must compare the run after it. */
+const pause = ms => new Promise(done => {
+  setTimeout(done, ms);
+  requests.signal.addEventListener("abort", done, { once: true });
+});
 const list = names => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 function fill(select, values, selected, label = v => v.toUpperCase()) {
@@ -299,11 +309,11 @@ function save(url, name) {
 }
 /** Show the seconds while a request without progress runs. Returns the function that stops it. */
 function count(section, text) {
-  const start = Date.now();
+  const start = Date.now(), current = run;
   const tick = () => say(section, `${text} ${clock((Date.now() - start) / 1000)}`);
   tick();
   const timer = setInterval(tick, 1000);
-  return () => { clearInterval(timer); say(section, ""); };
+  return () => { clearInterval(timer); if (current === run) say(section, ""); };
 }
 
 /* ---------- key ---------- */
@@ -368,7 +378,7 @@ $("convert-form").addEventListener("submit", async event => {
     if (current === run) fail(section, error);
   } finally {
     stop();
-    $("convert").disabled = $("file").disabled = false;
+    if (current === run) $("convert").disabled = $("file").disabled = false;
   }
 });
 
@@ -452,7 +462,7 @@ $("split-form").addEventListener("submit", async event => {
   const section = $("split"), stems = chosenStems(), current = cancel();
   if (!stems.length) return fail(section, "Choose at least one stem.");
   if (song.size > CONFIG.maxFileMb * 1024 * 1024) {
-    return fail(section, `This song is larger than ${CONFIG.maxFileMb} MB. Convert it again as MP3 to split it.`);
+    return fail(section, `This song is larger than ${CONFIG.maxFileMb} MB. Convert it again as MP3 or with a lower quality to split it.`);
   }
   fail(section, "");
   $("split-button").disabled = true;
@@ -473,7 +483,7 @@ $("split-form").addEventListener("submit", async event => {
     if (current === run) fail(section, error);
   } finally {
     stop();
-    $("split-button").disabled = false;
+    if (current === run) $("split-button").disabled = false;
   }
 });
 
@@ -540,7 +550,7 @@ async function follow(current) {
 /* ---------- the mixer ---------- */
 
 const mixer = {
-  lanes: [], context: null, sources: [], startedAt: 0, offset: 0, playing: false, duration: 0, amount: 0,
+  lanes: [], context: null, sources: [], startedAt: 0, offset: 0, playing: false, duration: 0, amount: 0, frame: 0,
 
   clear() {
     this.stop();
@@ -687,6 +697,7 @@ const mixer = {
     if (!this.playing) return;
     this.offset = Math.min(this.position(), this.duration);
     this.playing = false;
+    cancelAnimationFrame(this.frame);
     for (const source of this.sources) source.stop();
     this.sources = [];
     $("play").textContent = "Play";
@@ -707,7 +718,8 @@ const mixer = {
     for (const lane of this.lanes) this.draw(lane, now / this.duration);
     if (!this.playing) return;
     if (now >= this.duration) { this.stop(); this.offset = 0; return this.tick(); }
-    requestAnimationFrame(() => { if (this.playing) this.tick(); });
+    cancelAnimationFrame(this.frame);  // a seek or a resize also calls tick()
+    this.frame = requestAnimationFrame(() => { if (this.playing) this.tick(); });
   },
 
   draw(lane, played) {
@@ -805,7 +817,13 @@ async function open() {
   if (session.jobUrl) follow(current);
 }
 
-api("/api/v1/models").then(open, error => {
+const first = run;
+persist(() => api("/api/v1/models"), () => {
+  show($("source"));
+  say($("source"), "The server does not accept requests now. This page tries again by itself.");
+}).then(open, error => {
+  if (first !== run) return;  // the user already started something
+  say($("source"), "");
   if (error.status === 401) { if (!key) fail($("key-form"), ""); return; }
   show($("source"));
   fail($("source"), error);
