@@ -6,7 +6,7 @@ import uuid
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
-from fastapi import APIRouter, HTTPException, Depends, Request
+from fastapi import APIRouter, HTTPException, Depends, Path as PathParam, Request
 from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 
@@ -20,6 +20,8 @@ from app.core.openapi import AUDIO_FILE, errors
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+_FILE_ID = PathParam(description="The file_id from /youtube-to-mp3")
 
 
 def _find_stored_files(file_id: str, output_dir: Path) -> list:
@@ -106,7 +108,7 @@ def _ensure_path_within_directory(file_path: Path, allowed_dir: Path) -> None:
     dependencies=[Depends(verify_api_key)]
 )
 @limit(settings.RATE_LIMIT_LIGHT_OPERATIONS)
-async def download_file(request: Request, file_id: str):
+async def download_file(request: Request, file_id: str = _FILE_ID):
     """
     Download a converted audio file
 
@@ -162,7 +164,7 @@ async def download_file(request: Request, file_id: str):
     dependencies=[Depends(verify_api_key)]
 )
 @limit(settings.RATE_LIMIT_INFO_OPERATIONS)
-async def get_file_info(request: Request, file_id: str) -> DownloadInfo:
+async def get_file_info(request: Request, file_id: str = _FILE_ID) -> DownloadInfo:
     """
     Get information about a file
 
@@ -213,7 +215,12 @@ async def get_file_info(request: Request, file_id: str) -> DownloadInfo:
     dependencies=[Depends(verify_api_key)]
 )
 @limit(settings.RATE_LIMIT_LIGHT_OPERATIONS)
-async def download_stem_file(request: Request, job_id: str, filename: str):
+async def download_stem_file(
+    request: Request,
+    job_id: str = PathParam(description="The job_id in the result of the separation, not the ID of a job in the queue"),
+    filename: str = PathParam(description="The decoded file name of a stem. Write a space, not %20. "
+                                              "For example: song - vocals.mp3")
+):
     """
     Download a specific stem file
 
