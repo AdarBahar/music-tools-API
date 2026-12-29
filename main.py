@@ -28,7 +28,7 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
 from app import __version__
-from app.api.routes import youtube, stems, downloads
+from app.api.routes import youtube, stems, downloads, ui
 from app.core.config import settings
 from app.core.rate_limit import limiter, limit
 from app.core.cleanup import start_cleanup_scheduler
@@ -194,6 +194,7 @@ async def unhandled_error(request: Request, exc: Exception) -> PlainTextResponse
 app.include_router(youtube.router, prefix="/api/v1", tags=["YouTube"])
 app.include_router(stems.router, prefix="/api/v1", tags=["Stem Separation"])
 app.include_router(downloads.router, prefix="/api/v1", tags=["Downloads"])
+app.include_router(ui.router)
 
 # Output files are NOT mounted as static files. A static mount skips API key
 # authentication. Use the authenticated /api/v1/download routes instead.
@@ -221,6 +222,7 @@ async def root(request: Request):
         "status": "running",
         "documentation": documentation,
         "endpoints": {
+            "web_page": "/ui",
             "youtube_to_mp3": "/api/v1/youtube-to-mp3",
             "youtube_info": "/api/v1/youtube-info",
             "separate_stems": "/api/v1/separate-stems",

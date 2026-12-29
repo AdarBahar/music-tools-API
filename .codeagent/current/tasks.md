@@ -18,7 +18,7 @@
 
 ## Low Priority
 
-- [ ] Web UI for API interaction
+- [x] Web UI for API interaction (`/ui`)
 - [ ] Additional audio format support
 - [ ] Custom Demucs model training integration
 - [ ] Advanced metadata extraction
