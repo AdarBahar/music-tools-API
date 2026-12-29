@@ -2,17 +2,19 @@
 
 ## High Priority
 
-- [ ] Implement API authentication (API keys or JWT)
-- [ ] Add rate limiting to prevent abuse
+- [x] API authentication (API keys)
+- [x] Rate limits for each client IP address
+- [ ] Rate limit for each API key (issue 27)
+- [ ] Limit for the duration of an upload (issue 27)
 - [x] Health check endpoints (`/health`, `/metrics`)
-- [ ] Enhanced input validation for URLs and files
+- [x] Input validation for URLs and files
 
 ## Medium Priority
 
-- [ ] Add progress tracking WebSocket endpoints (not implemented; see the open GitHub issue on the docstrings)
-- [ ] Implement request queuing and status checking
+- [ ] Progress through a WebSocket. `GET /api/v1/jobs/{job_id}` already returns the progress
+- [x] Queue and job status for separations
 - [ ] Add batch processing capabilities
-- [ ] Performance monitoring and logging
+- [x] Metrics (`/metrics`) and request IDs in the log
 
 ## Low Priority
 
@@ -24,8 +26,9 @@
 ## Documentation
 
 - [x] CodeAgent Kit integration
-- [ ] API security documentation
-- [ ] Production deployment guide
+- [x] API security documentation (`security.md`)
+- [x] Production deployment guide (`DEPLOYMENT.md`)
+- [x] OpenAPI schema (`openapi.json`)
 - [ ] Performance tuning guide
 
 ## Technical Debt
@@ -34,7 +37,7 @@
 - [ ] Improve logging structure and levels
 - [ ] Add integration tests (unit tests exist in `tests/`)
 - [ ] Code coverage reporting
-- [ ] CI/CD pipeline setup
+- [x] CI (tests, lint, audit, Docker build, Nginx check)
 
 ## Infrastructure
 

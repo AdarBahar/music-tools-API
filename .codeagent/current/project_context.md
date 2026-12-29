@@ -21,7 +21,7 @@ Music Tools API is a standalone REST API service for audio processing that provi
 ## Current Architecture
 
 - **Framework**: FastAPI with async support
-- **Background Tasks**: Worker threads in the API process. Celery was removed.
+- **Background Tasks**: Worker threads and a queue in the API process. Demucs runs in a subprocess that stays alive between jobs.
 - **AI Models**: Demucs (htdemucs, htdemucs_ft, mdx_extra, mdx_extra_q)
 - **File Processing**: yt-dlp for YouTube downloads, Demucs for stem separation
 - **Containerization**: Docker with docker-compose orchestration
@@ -39,6 +39,6 @@ Music Tools API is a standalone REST API service for audio processing that provi
 
 ## Recent Status
 
-- CodeAgent Kit integration completed (Feb 2, 2026)
-- Project fully functional with Docker deployment
-- Complete API documentation and examples available
+- Docker is the only supported installation.
+- `openapi.json` has the API schema. A test compares it with the code.
+- `CHANGELOG.md` lists the changes. `known_issues.md` lists the open problems.

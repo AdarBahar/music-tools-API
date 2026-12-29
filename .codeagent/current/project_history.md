@@ -10,6 +10,21 @@ Format:
 - Deployment / ops notes
 - Follow-ups
 
+## 2026-12-29 - Queue, stored results and OpenAPI schema
+
+**Summary**: Six features, an installation with Docker only, and a complete OpenAPI schema (pull requests 41 to 50). `CHANGELOG.md` has the details.
+
+**Key changes**:
+- A queue for separations with progress, stored results, and a Demucs process that stays loaded
+- A request ID, a storage limit, and a bit rate setting for MP3 stems
+- `openapi.json` with the errors of each route
+
+**Impact**:
+- The responses have the new field `cached`. The installation without Docker is removed.
+
+**Follow-ups**:
+- A limit for the duration of an upload, and a rate limit for each API key (issue 27)
+
 ## 2026-02-02 - CodeAgent Kit Integration
 
 **Summary**: Embedded CodeAgent Kit for AI-assisted development workflow

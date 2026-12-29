@@ -162,6 +162,8 @@ The table lists the most common settings. The file `.env.example` lists all sett
 | `MAX_OUTPUT_SIZE_MB` | `0` | Largest size of the output directory. `0` means no limit |
 | `ENABLE_RESULT_CACHE` | `true` | Return the stored result when a request is equal to an earlier one |
 | `MAX_CONCURRENT_OPERATIONS` | `1` | Stem separations at the same time in each API process |
+| `DEMUCS_IDLE_SECONDS` | `300` | How long Demucs stays in memory after a job. `0` stops it after each job |
+| `MAX_QUEUED_JOBS` | `10` | Jobs that can wait in the queue |
 | `OPERATION_WAIT_SECONDS` | `30` | How long a stem request waits for a free slot before a 503 |
 | `CLEANUP_INTERVAL_HOURS` | `24` | How often the cleanup job runs |
 | `DEFAULT_AUDIO_QUALITY` | `0` | Default YouTube audio quality |
@@ -196,6 +198,7 @@ python -m pytest -q     # runs the test suite
 | Document | Contents |
 |----------|----------|
 | [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | Endpoints, parameters, responses, and errors |
+| [openapi.json](openapi.json) | OpenAPI schema, for Postman or a client generator |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Docker deployment, Nginx, API keys, and HTTPS |
 | [INSTALLATION.md](INSTALLATION.md) | Installation with Docker, configuration, and troubleshooting |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |

@@ -3,7 +3,7 @@
 ## Project paths and deployment context
 
 **UI State**: No web UI currently implemented  
-**API Documentation**: Auto-generated via FastAPI at `/docs` endpoint  
+**API Documentation**: Auto-generated via FastAPI at `/docs` (only when `DEBUG=true`), and `openapi.json` in the repository  
 **Client Interface**: REST API only, consumed via HTTP clients  
 
 ## Current Design Philosophy
@@ -32,7 +32,7 @@ Most errors use FastAPI's `detail` field:
   "detail": "Error description"
 }
 ```
-Pipeline failures (download, separation) return the same body shape as a success, with `success: false` and an `error` string. The status code gives the cause (502, 500, 503, 504, 507).
+Pipeline failures (download, separation) return the same body shape as a success, with `success: false` and an `error` string. The status code gives the cause (422, 500, 502, 503, 504). The rate limit (429) and the request time limit (504) use `error`. `openapi.json` lists the errors of each route.
 
 ## Future UI Considerations
 

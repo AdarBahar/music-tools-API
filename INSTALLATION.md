@@ -45,7 +45,7 @@ curl http://localhost:8001/health
 
 The API runs on host port 8001. Compose maps this port to port 8000 in the container. To use another host port, change the `ports` value in `docker-compose.yml`.
 
-The Swagger UI at `http://localhost:8001/docs` is available only when `DEBUG=true`. The Compose file sets `DEBUG=false`.
+The Swagger UI at `http://localhost:8001/docs` is available only when `DEBUG=true`. The Compose file sets `DEBUG=false`. The file [openapi.json](openapi.json) has the same schema.
 
 ## Production setup
 
