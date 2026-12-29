@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import main
+from app.core.middleware import RequestIDMiddleware
 from app.core.request_id import HEADER, add_request_id_to_logs, request_id
 from app.services import youtube_service
 
@@ -60,7 +61,6 @@ def test_the_log_of_the_worker_thread_has_the_id(client, auth, monkeypatch, capl
 
 
 def test_requests_at_the_same_time_keep_their_ids():
-    from app.core.request_id import RequestIDMiddleware
     seen = {}
 
     async def app(scope, receive, send):
@@ -77,6 +77,18 @@ def test_requests_at_the_same_time_keep_their_ids():
 
     asyncio.run(run())
     assert seen == {f"r{i}": f"r{i}" for i in range(20)}
+
+
+def test_the_id_stays_for_the_log_line_of_an_unhandled_error():
+    async def app(scope, receive, send):
+        raise RuntimeError
+
+    async def run():
+        with pytest.raises(RuntimeError):
+            await RequestIDMiddleware(app)({"type": "http", "headers": [(b"x-request-id", b"e1")]}, None, None)
+        return request_id.get()  # Uvicorn writes the traceback here
+
+    assert asyncio.run(run()) == "e1"
 
 
 def test_the_lines_of_uvicorn_show_the_id_one_time():
