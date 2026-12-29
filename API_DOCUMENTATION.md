@@ -102,6 +102,10 @@ A validation error (HTTP 422) returns a list in `detail`. Each item has `loc`, `
 | 504 | Request time limit reached | Any route |
 | 507 | Disk full | `POST /api/v1/separate-stems` |
 
+## Request ID
+
+Each response has the header `X-Request-ID`. The log lines of the request show the same ID in brackets. To use your own ID, send the header `X-Request-ID` with 1 to 64 letters, digits, `.`, `_` or `-`. The server replaces any other value.
+
 ## Endpoints
 
 ### GET /health

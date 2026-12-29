@@ -23,6 +23,7 @@ import threading
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
@@ -35,11 +36,13 @@ from app.core.auth import verify_api_key, has_detail_access, startup_warnings
 from app.core.memory_management import process_manager
 from app.core.metrics import init_metrics
 from app.core.middleware import ObservabilityMiddleware, TimeoutMiddleware
+from app.core.request_id import HEADER as REQUEST_ID_HEADER, RequestIDMiddleware, add_request_id_to_logs
 
 # Configure logging
+add_request_id_to_logs()
 logging.basicConfig(
     level=getattr(logging, settings.LOG_LEVEL.upper()),
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    format="%(asctime)s - %(name)s - %(levelname)s - [%(request_id)s] %(message)s"
 )
 logger = logging.getLogger(__name__)
 
@@ -49,7 +52,7 @@ security_logger = logging.getLogger("security")
 if not security_logger.handlers:
     security_handler = logging.StreamHandler()
     security_handler.setFormatter(
-        logging.Formatter("%(asctime)s - SECURITY - %(levelname)s - %(message)s")
+        logging.Formatter("%(asctime)s - SECURITY - %(levelname)s - [%(request_id)s] %(message)s")
     )
     security_logger.addHandler(security_handler)
 security_logger.setLevel(logging.INFO)
@@ -154,7 +157,8 @@ app.add_middleware(
     allow_origins=settings.allowed_origins_list,  # Specific domains only
     allow_credentials=False,  # Disable credentials for security
     allow_methods=["GET", "POST"],  # Only required methods
-    allow_headers=[settings.API_KEY_HEADER, "Content-Type"],  # Required headers only
+    allow_headers=[settings.API_KEY_HEADER, "Content-Type", REQUEST_ID_HEADER],  # Required headers only
+    expose_headers=[REQUEST_ID_HEADER],  # A browser hides other headers from the page
 )
 
 # Add rate limiter to app state and exception handler
@@ -166,6 +170,14 @@ if limiter:
 # The last middleware is the outer one, so the metrics also have the 504 of the timeout.
 app.add_middleware(TimeoutMiddleware)
 app.add_middleware(ObservabilityMiddleware)
+app.add_middleware(RequestIDMiddleware)
+
+
+@app.exception_handler(Exception)
+async def unhandled_error(request: Request, exc: Exception) -> PlainTextResponse:
+    """The default 500 of Starlette, with the request ID."""
+    return PlainTextResponse("Internal Server Error", status_code=500,
+                             headers={REQUEST_ID_HEADER: request.scope.get("request_id", "")})
 
 
 # Include API routes
