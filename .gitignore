@@ -40,6 +40,9 @@ uploads/
 outputs/
 temp/
 
+# The stem player. The Docker build puts it there.
+app/ui/player/
+
 # OS
 .DS_Store
 Thumbs.db

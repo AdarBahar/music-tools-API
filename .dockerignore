@@ -26,6 +26,9 @@ temp/
 logs/
 music-tools-api-dist.*
 
+# The Docker build makes its own copy
+app/ui/player/
+
 # Tests and documentation are not needed at run time
 tests/
 docs/

@@ -195,6 +195,7 @@ app.include_router(youtube.router, prefix="/api/v1", tags=["YouTube"])
 app.include_router(stems.router, prefix="/api/v1", tags=["Stem Separation"])
 app.include_router(downloads.router, prefix="/api/v1", tags=["Downloads"])
 app.include_router(ui.router)
+ui.mount_player(app)
 
 # Output files are NOT mounted as static files. A static mount skips API key
 # authentication. Use the authenticated /api/v1/download routes instead.
