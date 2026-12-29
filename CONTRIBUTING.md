@@ -5,7 +5,9 @@ Thank you for your interest in contributing to the Music Tools API! This documen
 ## 🚀 Getting Started
 
 ### Prerequisites
-- Python 3.12 or higher and [uv](https://docs.astral.sh/uv)
+- Linux, or macOS on Apple silicon. The lock file does not support Windows or an Intel Mac. Use Docker there.
+- Python 3.12 or higher and [uv](https://docs.astral.sh/uv) 0.13.7 or later
+- A C compiler and the Python headers for the extra `audio`, for example `sudo apt install build-essential python3-dev`. The package `diffq` has no binary for Python 3.12.
 - FFmpeg installed on your system
 - Redis server
 - Git

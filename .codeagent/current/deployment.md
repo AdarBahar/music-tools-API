@@ -10,7 +10,7 @@
 
 ## Build and Deploy Steps
 
-### Docker Deployment (Recommended)
+### Docker Deployment
 
 ```bash
 # Clone and navigate to repository
@@ -68,7 +68,6 @@ Key environment variables (see `.env` file):
 ## Rollback Notes
 
 - Docker: `docker-compose down && git checkout <previous-commit> && docker-compose up -d`
-- Direct: Stop service, `git checkout <previous-commit>`, restart with previous environment
 - Data safety: Volumes persist during rollbacks, manual cleanup if needed
 
 ## Resource Requirements

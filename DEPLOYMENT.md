@@ -25,36 +25,6 @@ The Compose file maps the API to host port 8001.
 - Documentation: http://localhost:8001/docs (only when `DEBUG=true`)
 - Health Check: http://localhost:8001/health
 
-## Manual Installation
-
-### Prerequisites
-- Python 3.12 or later
-- uv 0.13.7 or later (https://docs.astral.sh/uv)
-- FFmpeg
-- Redis (optional; stores the rate limit counters)
-
-### 1. Install Dependencies
-```bash
-uv sync --frozen --extra audio --extra cpu
-source .venv/bin/activate
-```
-
-### 2. Configure Environment
-```bash
-cp .env.example .env
-# Set VALID_API_KEYS in .env. Edit the other values if necessary.
-```
-
-### 3. Start Redis
-```bash
-redis-server
-```
-
-### 4. Start the API
-```bash
-uvicorn main:app --host 0.0.0.0 --port 8000
-```
-
 ## Production Deployment
 
 ### Docker Compose with Nginx
@@ -114,7 +84,7 @@ deploy:
 
 ### File Cleanup
 - Automatic cleanup runs every 24 hours (configurable)
-- Manual cleanup: `curl -H "X-API-Key: $MUSIC_TOOLS_API_KEY" -X POST http://localhost:8001/api/v1/cleanup` (Docker port; use 8000 for a manual run)
+- Manual cleanup: `curl -H "X-API-Key: $MUSIC_TOOLS_API_KEY" -X POST http://localhost:8001/api/v1/cleanup`
 - Files older than 48 hours are removed (configurable)
 
 ## Scaling
@@ -184,7 +154,7 @@ docker-compose logs -f music-tools-api
 
 ### Health Checks
 ```bash
-# API health (Docker port 8001; use 8000 for a manual run)
+# API health
 curl http://localhost:8001/health
 
 # Storage stats

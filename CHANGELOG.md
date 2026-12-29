@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **BREAKING**: `requirements.txt`, `requirements-core.txt`, `requirements-audio.txt` and `setup.py`. `pyproject.toml` has the dependencies and `uv.lock` has the exact versions. Install with `uv sync --frozen --extra audio --extra cpu`.
 - The setting `FILE_UPLOAD_TIMEOUT`. It had no effect.
 - The dependency `librosa`. The API did not use it.
+- **BREAKING**: The installation without Docker: `quick-start.sh`, `scripts/deploy.sh`, `scripts/build_dist.sh`, the systemd steps and the guide for a Hetzner server. Use Docker Compose. The setup for development does not change, see `CONTRIBUTING.md`. If you have an old `music-tools-api-dist.zip`, delete it. It can contain `.env` with your API keys.
 - The API does not copy the variables of `.env` into its process environment. The settings of the API still come from `.env`. Set a variable for yt-dlp, Demucs or a proxy (for example `HTTPS_PROXY`) in the environment of the service.
 
 ### Security
@@ -28,7 +29,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - The service stops immediately while a separation runs. It stops the Demucs and ffmpeg processes, and the client gets a 503. Before, the server waited for the separation, and Demucs could continue without the server.
 - yt-dlp has the JavaScript runtime (Deno) that it needs for all YouTube formats.
-- `scripts/build_dist.sh` no longer puts `.env` with the API keys into the archive.
 - `/health` returns HTTP 200 with the status `degraded` when Redis is not available. It returned 503, but the API works without Redis. The Redis check stops after 2 seconds for each network step.
 - `/api/v1/download/{file_id}` and `/info` return the clean file name when the ID has upper-case letters or no hyphens.
 - `created_at` in the file information is the time when the file was stored.
@@ -63,8 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - The Demucs process stays in memory for `DEMUCS_IDLE_SECONDS` (default 300) after a job, so the next job does not load the model again. Set it to 0 to free the memory after each job.
 - **BREAKING**: The API needs Python 3.12 or later. The Docker image uses Python 3.12.
-- **BREAKING**: An installation without Docker needs uv 0.13.7 or later and a C compiler with the Python headers (for `diffq`). It works on Linux and on macOS with Apple silicon. Use Docker on Windows and on an Intel Mac.
-- `quick-start.sh` needs an installed uv. `scripts/deploy.sh` needs uv and a C compiler on the server. It restores the old Python environment if the installation of the packages fails.
+- **BREAKING**: A development setup without Docker needs uv 0.13.7 or later and a C compiler with the Python headers (for `diffq`). It works on Linux and on macOS with Apple silicon. Use Docker on Windows and on an Intel Mac.
 - The Docker image installs the locked versions and the CPU build of torch. Set `TORCH_VARIANT=gpu` for the CUDA build.
 - Docker Compose keeps the Demucs models and the temporary files in the volumes `model_cache` and `temp_data`. A new container does not download the models again.
 - The `redis` package must be version 5.0.1 or later.
