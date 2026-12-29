@@ -3,7 +3,6 @@ Audio stem separation service using Demucs
 """
 
 import os
-import sys
 import asyncio
 import uuid
 import time
@@ -16,6 +15,7 @@ from typing import Awaitable, Callable, Dict, Any, List, Optional
 
 from app.core.cleanup import store_completed
 from app.core.config import settings
+from app.core.demucs_worker import DemucsError, demucs_workers
 from app.core.filenames import truncate_utf8
 from app.core.result_cache import cache_key, file_hash, find_result, save_result
 from app.core.memory_management import (
@@ -280,7 +280,8 @@ class StemSeparationService:
         output_format: str = "mp3",
         stems: Optional[List[str]] = None,
         original_filename: Optional[str] = None,
-        before_start: Optional[Callable[[], Awaitable[None]]] = None
+        before_start: Optional[Callable[[], Awaitable[None]]] = None,
+        on_progress: Optional[Callable[[float], None]] = None
     ) -> Dict[str, Any]:
         """
         Separate audio file into stems with memory management
@@ -293,6 +294,7 @@ class StemSeparationService:
             original_filename: Original filename to use for naming stems (without extension)
             before_start: Called after the wait for a free slot and before the work starts.
                 Raise ClientDisconnectedError in it to stop the job.
+            on_progress: Called in a worker thread with a value from 0 to 1.
 
         Returns:
             Dictionary with separation results
@@ -363,16 +365,6 @@ class StemSeparationService:
                     # Run Demucs separation with validated inputs
                     demucs_output_dir = os.path.join(temp_process_dir, "demucs_output")
                     
-                    # Build command with validated parameters - NO USER INPUT DIRECTLY PASSED
-                    cmd = [
-                        sys.executable, "-m", "demucs.separate",
-                        "-n", validated_model,  # Validated against whitelist
-                        "-o", demucs_output_dir,  # Our controlled directory
-                        str(validated_audio_path)  # Validated file path
-                    ]
-                    
-                    logger.info(f"Running Demucs with validated command: {' '.join(cmd[:6])}... (path hidden for security)")
-                    
                     # Check memory before starting intensive operation
                     if not memory_monitor.check_memory_available(estimated_memory):
                         return {
@@ -381,27 +373,19 @@ class StemSeparationService:
                             'status_code': 503
                         }
                     
-                    # Run Demucs in a worker thread. The subprocess call blocks,
-                    # and it must not block the event loop.
+                    # The call blocks, and it must not block the event loop.
                     timeout_seconds = settings.STEM_SEPARATION_TIMEOUT
 
-                    def _run_demucs():
-                        process = process_manager.start(cmd, f"demucs_{job_id}")
-                        try:
-                            _stdout, _stderr = process.communicate(timeout=timeout_seconds)
-                        except subprocess.TimeoutExpired:
-                            process.kill()
-                            process.communicate()
-                            raise
-                        return process.returncode, _stderr
-
-                    result_returncode, stderr = await asyncio.to_thread(_run_demucs)
-                
-                    if result_returncode != 0:
+                    try:
+                        await asyncio.to_thread(
+                            demucs_workers.separate, validated_audio_path, validated_model,
+                            Path(demucs_output_dir), timeout_seconds, on_progress
+                        )
+                    except DemucsError as e:
                         if process_manager.stopping:
                             raise ServerStoppingError("The server stops")
                         # Log the details. Do not send server paths to the client.
-                        logger.error(f"Demucs failed: {stderr}")
+                        logger.error(f"Demucs failed: {e}")
                         return {
                             'success': False,
                             'error': "Stem separation failed. The server log has the details."

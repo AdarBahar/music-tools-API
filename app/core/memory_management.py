@@ -150,13 +150,13 @@ class ProcessResourceManager:
         self._processes = set()
         self._lock = threading.RLock()  # a second signal can arrive in stop_all()
 
-    def start(self, cmd: list, operation_name: str) -> subprocess.Popen:
+    def start(self, cmd: list, operation_name: str, **options) -> subprocess.Popen:
         """Start a subprocess that stop_all() can stop. The output is text."""
         with self._lock:
             if self.stopping:
                 raise ServerStoppingError("The server stops")
             process = subprocess.Popen(
-                cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+                cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **options
             )
             self._processes = {p for p in self._processes if p.poll() is None} | {process}
         self.monitor_process(process, operation_name)

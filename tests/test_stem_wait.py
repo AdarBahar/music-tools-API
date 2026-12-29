@@ -25,11 +25,11 @@ class SlowDemucs(FakeDemucs):
     started = threading.Event()
     finish = threading.Event()
 
-    def communicate(self, timeout=None):
+    def separate(self, *args):
         SlowDemucs.runs += 1
         self.started.set()
         self.finish.wait(10)
-        return super().communicate(timeout)
+        super().separate(*args)
 
 
 @pytest.fixture(autouse=True)
@@ -38,7 +38,7 @@ def one_slot(client, monkeypatch):  # `client` starts the app, which starts the 
     SlowDemucs.started = threading.Event()
     SlowDemucs.finish = threading.Event()
     FakeDemucs.fail = False
-    monkeypatch.setattr(stem_service.subprocess, "Popen", SlowDemucs)
+    monkeypatch.setattr(stem_service, "demucs_workers", SlowDemucs())
     monkeypatch.setattr(stem_service, "operation_limiter", ConcurrentOperationLimiter())
     monkeypatch.setattr(settings, "MAX_CONCURRENT_OPERATIONS", 1)
     monkeypatch.setattr(settings, "OPERATION_WAIT_SECONDS", 5)

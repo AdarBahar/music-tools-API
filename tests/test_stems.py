@@ -1,4 +1,3 @@
-import os
 import subprocess
 from collections import namedtuple
 from pathlib import Path
@@ -6,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from app.core.config import settings
+from app.core.demucs_worker import DemucsError
 from app.services import stem_service
 from app.services.stem_service import _safe_base_name
 
@@ -13,37 +13,23 @@ WAV = b"RIFF\x24\x00\x00\x00WAVEfmt " + b"\x00" * 64
 
 
 class FakeDemucs:
-    """Replaces subprocess.Popen. Writes four WAV stems like Demucs does."""
+    """Replaces the Demucs process. Writes four WAV stems like Demucs does."""
     fail = False
-    pid = os.getpid()
-    returncode = 0
-    done = False
 
-    def __init__(self, cmd, **kwargs):
-        self.cmd = cmd
-
-    def poll(self):
-        return 0 if self.done else None
-
-    def communicate(self, timeout=None):
-        self.done = True
+    def separate(self, audio, model, output, timeout, on_progress=None):
         if FakeDemucs.fail:
-            self.returncode = 1
-            return "", "Traceback /var/www/apitools/secret/path"
-        out = Path(self.cmd[self.cmd.index("-o") + 1]) / "htdemucs" / "track"
-        out.mkdir(parents=True)
+            raise DemucsError("Traceback /var/www/apitools/secret/path")
+        output.mkdir(parents=True)
+        if on_progress:
+            on_progress(0.5)
         for name in ("vocals", "drums", "bass", "other"):
-            (out / f"{name}.wav").write_bytes(WAV)
-        return "", ""
-
-    def kill(self):
-        pass
+            (output / f"{name}.wav").write_bytes(WAV)
 
 
 @pytest.fixture(autouse=True)
 def fake_demucs(monkeypatch):
     FakeDemucs.fail = False
-    monkeypatch.setattr(stem_service.subprocess, "Popen", FakeDemucs)
+    monkeypatch.setattr(stem_service, "demucs_workers", FakeDemucs())
 
 
 def _post(client, auth, name, data=WAV, **form):
@@ -139,14 +125,13 @@ def test_one_failed_conversion_fails_the_job_and_removes_its_files(client, auth,
 
 
 def test_missing_stem_fails_the_job(client, auth, out_dir, monkeypatch):
-    real = FakeDemucs.communicate
+    real = FakeDemucs.separate
 
-    def without_bass(self, timeout=None):
-        result = real(self, timeout)
-        next(Path(self.cmd[self.cmd.index("-o") + 1]).rglob("bass.wav")).unlink()
-        return result
+    def without_bass(self, audio, model, output, *args):
+        real(self, audio, model, output, *args)
+        (output / "bass.wav").unlink()
 
-    monkeypatch.setattr(FakeDemucs, "communicate", without_bass)
+    monkeypatch.setattr(FakeDemucs, "separate", without_bass)
     before = _jobs(out_dir)
     assert _post(client, auth, "a.wav", stems="vocals,bass").status_code == 500
     assert _jobs(out_dir) == before
@@ -165,13 +150,11 @@ def test_storage_error_hides_the_path(client, auth, out_dir, monkeypatch):
 
 
 def test_timeout_gives_504_with_the_configured_limit(client, auth, monkeypatch):
-    def timed_out(self, timeout=None):
-        if timeout:
-            raise subprocess.TimeoutExpired("demucs", timeout)
-        return "", ""
+    def timed_out(self, audio, model, output, timeout, on_progress=None):
+        raise subprocess.TimeoutExpired("demucs", timeout)
 
     monkeypatch.setattr(settings, "STEM_SEPARATION_TIMEOUT", 77)
-    monkeypatch.setattr(FakeDemucs, "communicate", timed_out)
+    monkeypatch.setattr(FakeDemucs, "separate", timed_out)
     r = _post(client, auth, "a.wav")
     assert r.status_code == 504
     assert "77 seconds" in r.json()["error"]

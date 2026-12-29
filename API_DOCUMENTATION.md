@@ -504,6 +504,7 @@ The file `.env.example` lists all settings with comments. These settings are the
 | `DEFAULT_AUDIO_FORMAT` | `mp3` | Default `audio_format` |
 | `DEFAULT_DEMUCS_MODEL` | `htdemucs` | Default `model` |
 | `DEFAULT_STEM_FORMAT` | `mp3` | Default `output_format` |
+| `DEMUCS_IDLE_SECONDS` | `300` | How long the Demucs process keeps the model in memory after a job. `0` stops it after each job |
 | `STEM_MP3_BITRATE_KBPS` | `192` | Bit rate of MP3 stems, from 32 to 320 |
 | `REDIS_URL` | `redis://localhost:6379/0` | Redis connection (rate limit storage) |
 | `REQUIRE_API_KEY` | `false` | Turns on API key checks |

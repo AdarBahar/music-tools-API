@@ -61,6 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A stem separation returns 500 when one of the requested stems fails. It returned a success without that stem before. The partial files are removed.
 
 ### Changed
+- The Demucs process stays in memory for `DEMUCS_IDLE_SECONDS` (default 300) after a job, so the next job does not load the model again. Set it to 0 to free the memory after each job.
 - **BREAKING**: The API needs Python 3.12 or later. The Docker image uses Python 3.12.
 - **BREAKING**: An installation without Docker needs uv 0.13.7 or later and a C compiler with the Python headers (for `diffq`). It works on Linux and on macOS with Apple silicon. Use Docker on Windows and on an Intel Mac.
 - `quick-start.sh` needs an installed uv. `scripts/deploy.sh` needs uv and a C compiler on the server. It restores the old Python environment if the installation of the packages fails.

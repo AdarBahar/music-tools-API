@@ -25,12 +25,12 @@ def demucs_runs(monkeypatch):
     runs = []
 
     class CountedDemucs(FakeDemucs):
-        def communicate(self, timeout=None):
-            runs.append(self.cmd)
-            return super().communicate(timeout)
+        def separate(self, *args):
+            runs.append(args)
+            super().separate(*args)
 
     FakeDemucs.fail = False
-    monkeypatch.setattr(stem_service.subprocess, "Popen", CountedDemucs)
+    monkeypatch.setattr(stem_service, "demucs_workers", CountedDemucs())
     return runs
 
 
@@ -101,7 +101,7 @@ def test_the_cache_can_be_off(stems, monkeypatch):
 def test_two_equal_requests_at_the_same_time_run_one_job(auth, client, monkeypatch):
     SlowDemucs.runs, SlowDemucs.started, SlowDemucs.finish = 0, threading.Event(), threading.Event()
     FakeDemucs.fail = False
-    monkeypatch.setattr(stem_service.subprocess, "Popen", SlowDemucs)
+    monkeypatch.setattr(stem_service, "demucs_workers", SlowDemucs())
     monkeypatch.setattr(stem_service, "operation_limiter", ConcurrentOperationLimiter())
 
     async def run():
