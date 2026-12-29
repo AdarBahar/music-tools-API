@@ -9,12 +9,12 @@
 :root {
   color-scheme: light dark;
   --desk: #dbe3e4; --panel: #f6f9f8; --ink: #17292f; --soft: #52666c; --line: #b3c1c4; --bad: #a8231c;
-  --vocals: #b8326f; --drums: #b36200; --bass: #2a62b8; --other: #2f7d52;
+  --vocals: #7a3fb0; --drums: #2a62b8; --bass: #2f7d52; --other: #b36200;  /* the same hues as the stem player */
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --desk: #18262b; --panel: #22343a; --ink: #e6eeee; --soft: #a3b5b9; --line: #44595f; --bad: #ff9c90;
-    --vocals: #f07fae; --drums: #eda04a; --bass: #7fabf2; --other: #72c597;
+    --vocals: #be98f5; --drums: #7fabf2; --bass: #72c597; --other: #eda04a;
   }
 }
 * { box-sizing: border-box; }
@@ -60,7 +60,7 @@ button:hover, .button:hover { background: var(--panel); }
 button:disabled { opacity: .5; cursor: default; }
 .link { min-height: 0; padding: 0; border: 0; font-weight: 500; text-decoration: underline; text-underline-offset: .2em; }
 .link:hover { background: none; text-decoration-thickness: 2px; }
-:focus-visible { outline: 3px solid var(--bass); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--drums); outline-offset: 2px; }
 h2:focus-visible { outline: none; }  /* the script moves the focus here for screen readers */
 legend { padding: 0; }
 fieldset { border: 0; margin: 0 0 1.25rem; padding: 0; min-width: 0; }
@@ -74,7 +74,7 @@ input[type=checkbox] { width: 1.15rem; height: 1.15rem; margin: 0; accent-color:
 #drop { border: 1px dashed var(--soft); border-radius: 4px; padding: 1rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
 #drop.over { background: var(--panel); border-style: solid; }
 #file { position: absolute; opacity: 0; width: 1px; height: 1px; }
-#file:focus-visible + .button { outline: 3px solid var(--bass); outline-offset: 2px; }
+#file:focus-visible + .button { outline: 3px solid var(--drums); outline-offset: 2px; }
 .actions { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: center; margin-top: 1rem; }
 .error { color: var(--bad); font-weight: 500; margin: 1rem 0 0; overflow-wrap: anywhere; }
 .error:empty, .status:empty { display: none; }
@@ -93,7 +93,7 @@ audio { width: 100%; display: block; }
 .lane[data-stem=bass] { --stem: var(--bass); }
 .lane[data-stem=other] { --stem: var(--other); }
 .lane strong { color: var(--stem); font-weight: 600; }
-.lane.file { min-height: 3.75rem; }
+.lane.file { min-height: 3.75rem; grid-template-columns: 1fr auto; }
 .lane.pending { grid-template-columns: 1fr; }
 @media (max-width: 40rem) {
   .step { padding-left: 2.5rem; }
@@ -102,6 +102,7 @@ audio { width: 100%; display: block; }
   .lane { grid-template-columns: 1fr auto auto; gap: .5rem; padding: .75rem 0; }
   .lane .button { padding: 0 .8rem; }
   .lane.pending { grid-template-columns: 1fr; }
+  .lane.file { grid-template-columns: 1fr auto; }
   .lane audio { grid-column: 1 / -1; grid-row: 2; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -541,7 +542,7 @@ async function follow(current) {
 /* ---------- the stems and their player ---------- */
 
 const tracks = {
-  lanes: [], amount: 0, frame: null, loads: 0, answer: null,
+  lanes: [], amount: 0, frame: null, loads: 0, answer: null, timer: 0,
 
   clear() {
     this.closePlayer();
@@ -578,6 +579,7 @@ const tracks = {
     this.lanes = this.lanes.filter(lane => loaded[lane.name]);
     for (const lane of this.lanes) { lane.file = loaded[lane.name]; lane.url = URL.createObjectURL(lane.file); }
     const length = await this.length(this.lanes[0].url);
+    if (current !== run) return;
     const together = CONFIG.player && length < LONG_SONG && await this.openPlayer();
     if (current !== run) return;
     for (const lane of this.lanes) this.build(lane, !together);
@@ -600,11 +602,13 @@ const tracks = {
 
   /** A lane has a download link, and its own player if the stem player is not there. */
   build(lane, ownPlayer) {
-    const audio = ownPlayer
-      ? Object.assign(document.createElement("audio"), { controls: true, src: lane.url }) : document.createElement("span");
     lane.element.classList.remove("pending");
     lane.element.classList.toggle("file", !ownPlayer);
-    lane.element.append(document.createElement("span"), audio, this.saveLink(lane));
+    if (ownPlayer) {
+      const audio = Object.assign(document.createElement("audio"), { controls: true, src: lane.url });
+      lane.element.append(document.createElement("span"), audio);
+    }
+    lane.element.append(this.saveLink(lane));
   },
 
   /**
@@ -622,13 +626,20 @@ const tracks = {
     this.loads++;
     const count = await new Promise(done => {
       this.answer = done;
-      setTimeout(done, 60000, 0);
+      this.limit(10000);  // an error page in the frame does not answer
       requests.signal.addEventListener("abort", () => done(0), { once: true });
       $("stem-player").replaceChildren(frame);
     });
     if (this.frame !== frame) return false;
+    clearTimeout(this.timer);
     if (count !== this.lanes.length) this.closePlayer();
     return this.frame === frame;
+  },
+
+  /** Continue without the stem player if it does not send its next message in time. */
+  limit(ms) {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.answer(0), ms);
   },
 
   closePlayer() {
@@ -644,6 +655,7 @@ const tracks = {
   hear({ source, data }) {
     if (!this.frame || source !== this.frame.contentWindow) return;
     if (data.type === "stem-player:ready") {
+      this.limit(60000);  // the player decodes the files now
       const stems = this.lanes.map(({ name, file }) => ({
         instrument: name,
         file: new File([file], capital(name) + file.name.slice(file.name.lastIndexOf(".")), { type: file.type }),

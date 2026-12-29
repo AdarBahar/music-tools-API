@@ -194,6 +194,9 @@ git pull
 
 # Rebuild and restart
 docker-compose up -d --build
+
+# Only with the profile "production": Nginx reads a changed nginx.conf at its start
+docker-compose restart nginx
 ```
 
 ### Update Dependencies

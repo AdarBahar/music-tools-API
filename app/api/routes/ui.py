@@ -27,12 +27,14 @@ class PlayerFiles(StaticFiles):
     async def get_response(self, path: str, scope):
         response = await super().get_response(path, scope)
         response.headers.update({
-            # Only the files of the player: this also stops its analytics script.
+            # Only the files of the player: this also stops its analytics script. The sandbox is here
+            # and not only in /ui, so a player in its own tab also cannot read the API key.
             "Content-Security-Policy": (
                 "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-                "media-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+                "media-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; "
+                "sandbox allow-scripts"
             ),
-            # The sandbox of /ui gives the player the origin "null", and a module script needs CORS.
+            # The sandbox gives the player the origin "null", and a module script needs CORS.
             "Access-Control-Allow-Origin": "*",
             "Referrer-Policy": "no-referrer",
             "X-Content-Type-Options": "nosniff",

@@ -28,7 +28,7 @@ RUN uv sync --frozen --no-install-project --extra audio --extra "$TORCH_VARIANT"
 # Build stage: the stem player of the web page, from a fixed commit
 FROM node:22-alpine AS player
 
-ARG STEM_PLAYER_COMMIT=3231d4f3da3e6572ec2349b3be5b748a845b0825
+ARG STEM_PLAYER_COMMIT=6d5a7123919c956e56e58c4e4d1793c54820e4ac
 ADD https://github.com/AdarBahar/sync-stem-player.git#${STEM_PLAYER_COMMIT} /src
 WORKDIR /src
 RUN npm ci --no-audit --no-fund && npm run build

@@ -119,8 +119,9 @@ def test_the_stem_player_can_run_only_its_own_files(monkeypatch, tmp_path):
         # The player loads an analytics script from another server. This policy stops it.
         assert "default-src 'none'; script-src 'self';" in policy and "http" not in policy
         assert "frame-ancestors 'self'" in policy
+        assert policy.endswith("; sandbox allow-scripts")  # never add allow-same-origin
         assert response.headers["access-control-allow-origin"] == "*"  # the sandbox needs it
-    assert client.get("/player/../ui.py").status_code == 404
+    assert client.get("/player/%2e%2e/ui.py").status_code == 404
 
 
 def test_the_page_uses_the_stem_player_only_when_it_is_there(monkeypatch, tmp_path):
@@ -140,7 +141,16 @@ def test_the_stem_player_cannot_read_the_key(client):
     assert "frame-src 'self'" in page.headers["content-security-policy"]
 
 
+def test_the_page_does_not_wait_long_for_a_missing_stem_player(client):
+    page = client.get("/ui").text
+    opening = page[page.index("async openPlayer()"):page.index("closePlayer() {")]
+    assert "this.limit(10000)" in opening  # until "ready". The decoding gets 60 seconds after it.
+    ready = page[page.index('data.type === "stem-player:ready"'):]
+    assert ready.index("this.limit(60000)") < ready.index("this.tell(")
+
+
 def test_nginx_permits_the_frame_of_the_stem_player():
     blocks = re.findall(r"location /player/ \{(.*?)\n        \}", (ROOT / "nginx.conf").read_text(), re.S)
     assert len(blocks) == 2
     assert all("X-Frame-Options SAMEORIGIN" in block for block in blocks)
+    assert "Strict-Transport-Security" in blocks[0]  # the HTTPS server
