@@ -14,6 +14,7 @@ import shutil
 from pathlib import Path
 from typing import Awaitable, Callable, Dict, Any, List, Optional
 
+from app.core.cleanup import store_completed
 from app.core.config import settings
 from app.core.filenames import truncate_utf8
 from app.core.memory_management import (
@@ -392,6 +393,7 @@ class StemSeparationService:
                         'error': "No stem files were created"
                     }
                 
+                await asyncio.to_thread(store_completed)
                 processing_time = time.time() - start_time
                 
                 return {

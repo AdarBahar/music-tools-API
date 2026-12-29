@@ -2,9 +2,12 @@
 File cleanup utilities for managing temporary files and old downloads
 """
 
+import shutil
+import stat
 import time
 import logging
 import threading
+import uuid
 from pathlib import Path
 from contextlib import asynccontextmanager
 
@@ -61,6 +64,83 @@ def cleanup_old_files(directory: Path, max_age_hours: int = None) -> int:
     return removed_count
 
 
+# The client gets the download link at the end of the job, so it needs time to use it.
+# This also protects the directory of a job that is not complete.
+STORAGE_LIMIT_MIN_AGE_SECONDS = 15 * 60
+_storage_limit_lock = threading.Lock()
+
+
+def _is_result(path: Path) -> bool:
+    """True for a YouTube file or a stem directory. The names start with a UUID."""
+    try:
+        return str(uuid.UUID(path.name[:36])) == path.name[:36]
+    except ValueError:
+        return False
+
+
+def _size_and_last_use(path: Path) -> tuple[int, float]:
+    """Return the bytes and the time of the last read or write."""
+    size, last_use = 0, 0.0
+    # rglob does not go into linked directories, but it would follow `path` itself.
+    for file_path in [path] if path.is_symlink() else [path, *path.rglob("*")]:
+        try:
+            stats = file_path.lstat()
+        except FileNotFoundError:
+            continue  # removed since the directory was read
+        if not stat.S_ISDIR(stats.st_mode):
+            size += stats.st_size
+            # The atime of a directory changes when a tool lists it, so only files count.
+            last_use = max(last_use, stats.st_atime)
+        last_use = max(last_use, stats.st_mtime)
+    return size, last_use
+
+
+def enforce_storage_limit() -> int:
+    """Remove the results with the oldest last use until OUTPUT_DIR fits MAX_OUTPUT_SIZE_MB.
+
+    Returns:
+        Number of results removed. All stems of one job are one result.
+    """
+    limit = settings.MAX_OUTPUT_SIZE_MB * 1024 * 1024
+    if not limit or not settings.OUTPUT_DIR.exists():
+        return 0
+
+    removed = 0
+    with _storage_limit_lock:
+        entries = [(path, *_size_and_last_use(path)) for path in settings.OUTPUT_DIR.iterdir()]
+        total = sum(size for _, size, _ in entries)
+        newest = time.time() - STORAGE_LIMIT_MIN_AGE_SECONDS
+        for path, size, last_use in sorted(entries, key=lambda entry: entry[2]):
+            if total <= limit:
+                break
+            if last_use > newest or not _is_result(path):
+                continue
+            try:
+                if path.is_dir() and not path.is_symlink():
+                    shutil.rmtree(path)
+                else:
+                    path.unlink(missing_ok=True)
+            except OSError as e:
+                logger.warning(f"Failed to remove {path}: {e}")
+                continue
+            total -= size
+            removed += 1
+    if removed:
+        logger.info(f"Removed {removed} results to keep the storage limit")
+    if total > limit:
+        logger.warning(f"The output directory has {total // 1024**2} MB. The limit is "
+                       f"{settings.MAX_OUTPUT_SIZE_MB} MB, but the other files are too new to remove.")
+    return removed
+
+
+def store_completed() -> None:
+    """Keep the storage limit after a new result. An error must not fail the job."""
+    try:
+        enforce_storage_limit()
+    except Exception as e:
+        logger.error(f"Failed to check the storage limit: {e}")
+
+
 def cleanup_all_directories() -> dict:
     """
     Clean up all configured directories
@@ -93,6 +173,7 @@ def cleanup_all_directories() -> dict:
             }
             logger.error(f"Failed to clean {name} directory: {e}")
     
+    store_completed()
     return results
 
 
