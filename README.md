@@ -48,7 +48,7 @@ Notes:
 - Compose sets `REDIS_URL` for the API container. Do not change `REDIS_URL` in `.env` for Docker.
 - The Compose file sets `DEBUG=false`. The Swagger UI and ReDoc pages are available only when `DEBUG=true`. See [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
 - The Nginx service starts only with the production profile: `docker compose --profile production up -d`. See [DEPLOYMENT.md](DEPLOYMENT.md).
-- For a manual installation without Docker, see [INSTALLATION.md](INSTALLATION.md).
+- For more settings and for troubleshooting, see [INSTALLATION.md](INSTALLATION.md).
 
 ## API usage examples
 
@@ -185,7 +185,7 @@ python -m pytest -q     # runs the test suite
 |----------|----------|
 | [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | Endpoints, parameters, responses, and errors |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Docker deployment, Nginx, API keys, and HTTPS |
-| [INSTALLATION.md](INSTALLATION.md) | Manual installation on each operating system |
+| [INSTALLATION.md](INSTALLATION.md) | Installation with Docker, configuration, and troubleshooting |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
 | [CHANGELOG.md](CHANGELOG.md) | Release history |
 

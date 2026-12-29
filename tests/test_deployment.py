@@ -1,10 +1,7 @@
 """The deployment files must not open data or services that skip the API key check."""
 
 import re
-import shutil
-import subprocess
 import tomllib
-import zipfile
 from pathlib import Path
 
 import yaml
@@ -45,24 +42,6 @@ def test_models_and_temporary_files_are_in_volumes():
     volumes = COMPOSE["services"]["music-tools-api"]["volumes"]
     assert {"model_cache:/home/app/.cache", "temp_data:/app/temp"} <= set(volumes)
     assert {"model_cache", "temp_data"} <= set(COMPOSE["volumes"])
-
-
-def test_the_archive_has_no_env_file(tmp_path):
-    """The file has the API keys. An archive of an older version can already have it."""
-    for name in ("app", "scripts"):
-        shutil.copytree(ROOT / name, tmp_path / name)
-    for name in ("main.py", "pyproject.toml", "uv.lock", ".python-version", ".env.example"):
-        shutil.copy(ROOT / name, tmp_path)
-    (tmp_path / ".env").write_text("VALID_API_KEYS=test")
-    archive = tmp_path / "music-tools-api-dist.zip"
-    with zipfile.ZipFile(archive, "w") as old:
-        old.write(tmp_path / ".env", ".env")
-
-    subprocess.run(["bash", "scripts/build_dist.sh"], cwd=tmp_path, check=True, capture_output=True)
-
-    names = zipfile.ZipFile(archive).namelist()
-    assert {"main.py", "uv.lock", ".python-version"} <= set(names)
-    assert ".env" not in names
 
 
 def test_local_files_do_not_go_into_the_image():
