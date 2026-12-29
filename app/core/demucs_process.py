@@ -63,16 +63,17 @@ def main(idle_seconds: float) -> None:
             separator.update_parameter(callback=lambda info: (
                 send("progress", value=progress_of(info)) if info["state"] == "start" else None))
 
-            _, stems = separator.separate_audio_file(Path(job["audio"]))
+            stems = separator.separate_audio_file(Path(job["audio"]))[1]
             output = Path(job["output"])
             output.mkdir(parents=True, exist_ok=True)
             for name, source in stems.items():
                 save_audio(source, str(output / f"{name}.wav"), samplerate=separator.samplerate,
                            clip=options.clip_mode, as_float=False, bits_per_sample=16)
-            stems = source = None  # do not keep the audio in memory until the next job
             send("done")
         except (Exception, SystemExit):  # Demucs calls sys.exit() for some errors
             send("failed", error=traceback.format_exc())
+        finally:
+            stems = source = None  # do not keep the audio in memory until the next job
 
 
 if __name__ == "__main__":

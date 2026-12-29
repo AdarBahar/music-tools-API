@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 from collections import deque
+from contextvars import Context
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -28,18 +29,25 @@ class _Worker:
 
     def __init__(self) -> None:
         idle = str(settings.DEMUCS_IDLE_SECONDS)
-        self.process = process_manager.start(
+        # The process does many jobs. An empty context keeps the request ID of the
+        # first one out of the log lines of the memory monitor.
+        self.process = Context().run(
+            process_manager.start,
             [sys.executable, "-m", "app.core.demucs_process", idle], "demucs",
-            stdin=subprocess.PIPE, cwd=APP_ROOT)
+            stdin=subprocess.PIPE, cwd=APP_ROOT, errors="replace")
         self._events: queue.Queue = queue.Queue()
         self._errors: deque = deque(maxlen=50)
         threading.Thread(target=self._read_events, daemon=True).start()
         threading.Thread(target=self._read_errors, daemon=True).start()
 
     def _read_events(self) -> None:
-        for line in self.process.stdout:
-            self._events.put(json.loads(line))
-        self._events.put({"event": "stopped"})
+        try:
+            for line in self.process.stdout:
+                self._events.put(json.loads(line))
+        except ValueError:
+            logger.error("The Demucs process stopped in the middle of an event")
+        finally:
+            self._events.put({"event": "stopped"})
 
     def _read_errors(self) -> None:
         # The process stops when nobody reads a full pipe.
