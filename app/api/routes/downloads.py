@@ -14,8 +14,9 @@ from app.core.config import settings
 from app.core.rate_limit import limit
 from app.core.filenames import display_name
 from app.core.cleanup import get_directory_stats, cleanup_all_directories
-from app.models.responses import DownloadInfo, StatsResponse
+from app.models.responses import CleanupResponse, DownloadInfo, StatsResponse
 from app.core.auth import verify_api_key
+from app.core.openapi import AUDIO_FILE, errors
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -100,6 +101,8 @@ def _ensure_path_within_directory(file_path: Path, allowed_dir: Path) -> None:
     "/download/{file_id}",
     summary="Download converted audio file",
     description="Download a converted audio file by its file ID. Requires authentication when enabled.",
+    response_class=FileResponse,
+    responses=AUDIO_FILE | errors(400, 401, 404, 429, 500),
     dependencies=[Depends(verify_api_key)]
 )
 @limit(settings.RATE_LIMIT_LIGHT_OPERATIONS)
@@ -155,6 +158,7 @@ async def download_file(request: Request, file_id: str):
     response_model=DownloadInfo,
     summary="Get file information",
     description="Get information about a downloadable file. Requires authentication when enabled.",
+    responses=errors(400, 401, 404, 429, 500),
     dependencies=[Depends(verify_api_key)]
 )
 @limit(settings.RATE_LIMIT_INFO_OPERATIONS)
@@ -204,6 +208,8 @@ async def get_file_info(request: Request, file_id: str) -> DownloadInfo:
     "/download/{job_id}/{filename}",
     summary="Download specific stem file",
     description="Download a specific stem file from a separation job. Requires authentication when enabled.",
+    response_class=FileResponse,
+    responses=AUDIO_FILE | errors(400, 401, 404, 429, 500),
     dependencies=[Depends(verify_api_key)]
 )
 @limit(settings.RATE_LIMIT_LIGHT_OPERATIONS)
@@ -259,6 +265,7 @@ async def download_stem_file(request: Request, job_id: str, filename: str):
     response_model=StatsResponse,
     summary="Get storage statistics",
     description="Get statistics about file storage and cleanup status. Requires authentication when enabled.",
+    responses=errors(401, 429, 500),
     dependencies=[Depends(verify_api_key)]
 )
 @limit(settings.RATE_LIMIT_INFO_OPERATIONS)
@@ -307,6 +314,7 @@ async def get_storage_stats(request: Request) -> StatsResponse:
     "/cleanup",
     summary="Trigger manual cleanup",
     description="Manually trigger cleanup of old files. Requires authentication when enabled.",
+    responses={200: {"model": CleanupResponse}} | errors(401, 500),
     dependencies=[Depends(verify_api_key)]
 )
 async def manual_cleanup():

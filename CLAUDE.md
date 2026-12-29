@@ -21,7 +21,7 @@ docker compose up                                   # API :8001, Redis :6380, Ng
 - `main.py`: the app, `/health` and `/metrics`.
 - `app/api/routes/`: `youtube.py`, `stems.py`, `downloads.py`.
 - `app/services/`: `youtube_service.py` (yt-dlp) and `stem_service.py` (Demucs in a subprocess that stays alive between jobs).
-- `app/core/`: `config.py`, `auth.py`, `rate_limit.py`, `upload_validation.py`, `memory_management.py`, `middleware.py`, `filenames.py`, `metrics.py`, `cleanup.py`, `result_cache.py`, `jobs.py` (queue), `demucs_worker.py` (starts `demucs_process.py`), `request_id.py`.
+- `app/core/`: `config.py`, `auth.py`, `rate_limit.py`, `upload_validation.py`, `memory_management.py`, `middleware.py`, `filenames.py`, `metrics.py`, `cleanup.py`, `result_cache.py`, `jobs.py` (queue), `demucs_worker.py` (starts `demucs_process.py`), `request_id.py`, `openapi.py` (error codes for the schema).
 - `app/models/`: the Pydantic request and response models.
 - `tests/`: the pytest suite. `tests/conftest.py` sets the environment before the app imports.
 - `docs/`: old reports. `.codeagent/current/known_issues.md` lists the open problems.
@@ -37,6 +37,7 @@ docker compose up                                   # API :8001, Redis :6380, Ng
 - **Secrets:** compare keys with `hmac.compare_digest`. `/metrics` needs an API key. `/health` shows details only with a valid key.
 - **Settings:** add each new setting to `app/core/config.py` and to `.env.example`. Never write a secret value in a file.
 - **Pydantic:** use the V2 style (`field_validator`, `model_validator`, `SettingsConfigDict`).
+- **OpenAPI:** list the status codes of a route in `responses=` (`app/core/openapi.py`). After a change to a route or a model, run `python scripts/export_openapi.py` and commit `openapi.json`.
 - **Middleware:** write it as a pure ASGI class in `app/core/middleware.py`. Do not use `@app.middleware("http")`.
 
 ## Tests

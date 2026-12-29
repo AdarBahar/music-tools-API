@@ -21,7 +21,7 @@ import logging
 import signal
 import threading
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request, Depends
+from fastapi import FastAPI, Request, Response, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 from slowapi import _rate_limit_exceeded_handler
@@ -37,7 +37,9 @@ from app.core.jobs import job_queue
 from app.core.memory_management import process_manager
 from app.core.metrics import init_metrics
 from app.core.middleware import ObservabilityMiddleware, RequestIDMiddleware, TimeoutMiddleware
+from app.core.openapi import METRICS_TEXT, document_request_id, errors
 from app.core.request_id import HEADER as REQUEST_ID_HEADER, add_request_id_to_logs
+from app.models.responses import HealthResponse, ServiceInfo
 
 # Configure logging
 add_request_id_to_logs()
@@ -138,6 +140,9 @@ app = FastAPI(
     - Downloads and separations run in worker threads
     - Automatic file cleanup
     - Comprehensive error handling
+
+    Each response has the header `X-Request-ID`. A client can send its own ID in the same header:
+    1 to 64 letters, digits, `.`, `_` or `-`.
     """,
     version=__version__,
     contact={
@@ -154,6 +159,7 @@ app = FastAPI(
     openapi_url=openapi_url,
     lifespan=lifespan
 )
+document_request_id(app)
 
 # Add CORS middleware with proper security configuration
 app.add_middleware(
@@ -193,7 +199,7 @@ app.include_router(downloads.router, prefix="/api/v1", tags=["Downloads"])
 # authentication. Use the authenticated /api/v1/download routes instead.
 
 
-@app.get("/")
+@app.get("/", responses={200: {"model": ServiceInfo}} | errors(429))
 @limit(settings.RATE_LIMIT_INFO_OPERATIONS)
 async def root(request: Request):
     """
@@ -247,7 +253,10 @@ def _redact_url(url: str) -> str:
     return urlunsplit(parts)
 
 
-@app.get("/health")
+@app.get("/health", responses={
+    200: {"model": HealthResponse, "description": "The status is healthy or degraded"},
+    503: {"model": HealthResponse, "description": "The status is unhealthy"},
+} | errors(429))
 @limit(settings.RATE_LIMIT_INFO_OPERATIONS)
 async def health_check(request: Request):
     """
@@ -410,7 +419,8 @@ async def health_check(request: Request):
     return JSONResponse(health_status, status_code=status_code)
 
 
-@app.get("/metrics", dependencies=[Depends(verify_api_key)])
+@app.get("/metrics", dependencies=[Depends(verify_api_key)], response_class=Response,
+         responses=METRICS_TEXT | errors(401))
 async def get_metrics():
     """
     Prometheus metrics endpoint
@@ -425,7 +435,6 @@ async def get_metrics():
     """
     try:
         from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
-        from fastapi.responses import Response
         from app.core.metrics import metrics_available, update_memory_metrics
         
         if not metrics_available():

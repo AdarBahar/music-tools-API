@@ -186,7 +186,8 @@ For feature requests, please:
 ## 📚 Documentation
 
 ### API Documentation
-- Update OpenAPI schemas when adding endpoints
+- List the error codes of a new route in `responses=` (see `app/core/openapi.py`)
+- Run `python scripts/export_openapi.py` after a change to a route, a model or the version of FastAPI, and commit `openapi.json`. A test compares the two
 - Include examples in docstrings
 - Test documentation examples
 

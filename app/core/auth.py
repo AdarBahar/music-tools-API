@@ -6,11 +6,20 @@ import logging
 import hmac
 import ipaddress
 from typing import Optional
-from fastapi import HTTPException, Header, Request
+from fastapi import HTTPException, Request, Security
+from fastapi.security import APIKeyHeader
 
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+# It only reads the header. verify_api_key makes the decision and the error.
+_api_key_header = APIKeyHeader(
+    name=settings.API_KEY_HEADER,
+    scheme_name="ApiKey",
+    description="Necessary when the server has REQUIRE_API_KEY=true.",
+    auto_error=False
+)
 
 
 class AuthenticationError(HTTPException):
@@ -61,7 +70,7 @@ def _is_loopback(host: str) -> bool:
         return False
 
 
-async def verify_api_key(x_api_key: Optional[str] = Header(None, alias=settings.API_KEY_HEADER)) -> bool:
+async def verify_api_key(x_api_key: Optional[str] = Security(_api_key_header)) -> bool:
     """
     Verify API key from header
     

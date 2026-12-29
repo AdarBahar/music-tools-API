@@ -6,7 +6,7 @@ import os
 import logging
 import uuid
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Union
 from urllib.parse import quote
 import anyio
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends, Request
@@ -16,7 +16,10 @@ from starlette.concurrency import run_in_threadpool
 from app.core.config import settings
 from app.core.rate_limit import limit
 from app.core.request_guard import guarded_route, upload_body_limit
-from app.models.responses import JobResponse, StemSeparationResponse, StemFiles
+from app.core.openapi import RETRY_AFTER, errors
+from app.models.responses import (
+    ErrorDetail, FormatsResponse, JobResponse, ModelsResponse, RequestTimeoutError, StemSeparationResponse, StemFiles
+)
 from app.services.stem_service import (
     DEMUCS_STEMS, StemSeparationService, SecurityError, InsufficientStorageError, ClientDisconnectedError
 )
@@ -37,6 +40,18 @@ _FILE = File(..., description="Audio file to separate")
 _MODEL = Form(default=settings.DEFAULT_DEMUCS_MODEL, description="Demucs model to use")
 _OUTPUT_FORMAT = Form(default=settings.DEFAULT_STEM_FORMAT, description="Output format for stems")
 _STEMS = Form(default=None, description="Comma-separated list of stems to extract (vocals,drums,bass,other). If empty or null, extracts all stems.")
+
+# A separation that fails has the body of a success. The other errors have "detail".
+_SEPARATION_ERRORS = errors(400, 401, 413, 429, 507) | {
+    500: {"model": Union[StemSeparationResponse, ErrorDetail], "description": "The separation failed"},
+    503: {"model": Union[StemSeparationResponse, ErrorDetail], "headers": RETRY_AFTER,
+          "description": "The server is busy, has too little free memory, or stops"},
+    504: {"model": Union[StemSeparationResponse, RequestTimeoutError],
+          "description": "The separation took too long"},
+}
+_QUEUE_ERRORS = errors(400, 401, 413, 429, 500) | {
+    503: {"model": ErrorDetail, "headers": RETRY_AFTER, "description": "The queue is full"},
+}
 
 
 async def _client_left(request: Request) -> bool:
@@ -164,6 +179,7 @@ def _internal_error(error: Exception) -> HTTPException:
     response_model=StemSeparationResponse,
     summary="Separate audio into stems",
     description="Upload an audio file and separate it into individual stems (vocals, drums, bass, other) using AI. Requires authentication when enabled.",
+    responses=_SEPARATION_ERRORS,
     dependencies=[Depends(verify_api_key)]
 )
 @limit(settings.RATE_LIMIT_HEAVY_OPERATIONS)
@@ -206,6 +222,7 @@ def _job_response(job: dict) -> JobResponse:
     status_code=202,
     summary="Separate audio into stems in the background",
     description="The same as /separate-stems, but the response arrives after the upload. Read the state of the job at status_url.",
+    responses=_QUEUE_ERRORS,
     dependencies=[Depends(verify_api_key)]
 )
 @limit(settings.RATE_LIMIT_HEAVY_OPERATIONS)
@@ -252,6 +269,7 @@ async def queue_stem_separation(
     response_model=JobResponse,
     summary="Get the state of a job",
     description="The status is queued, running, completed or failed. A completed job has the result.",
+    responses=errors(401, 404, 429, 500),
     dependencies=[Depends(verify_api_key)]
 )
 @limit(settings.RATE_LIMIT_INFO_OPERATIONS)
@@ -270,6 +288,7 @@ async def get_job(request: Request, job_id: uuid.UUID) -> JobResponse:
     "/models",
     summary="Get available Demucs models",
     description="List all available Demucs models for stem separation. Requires authentication when enabled.",
+    responses={200: {"model": ModelsResponse}} | errors(401, 429),
     dependencies=[Depends(verify_api_key)]
 )
 @limit(settings.RATE_LIMIT_INFO_OPERATIONS)
@@ -324,6 +343,7 @@ async def get_available_models(request: Request):
     "/formats",
     summary="Get supported output formats",
     description="List all supported output formats for stems. Requires authentication when enabled.",
+    responses={200: {"model": FormatsResponse}} | errors(401),
     dependencies=[Depends(verify_api_key)]
 )
 async def get_supported_formats():
