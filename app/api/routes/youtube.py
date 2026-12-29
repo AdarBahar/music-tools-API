@@ -133,20 +133,23 @@ async def youtube_to_mp3(
         started_at = time.monotonic()
         youtube_service = YouTubeService()
 
-        # Download the audio with metrics tracking
-        with MetricsContext("youtube_download") as metrics:
-            # download_audio is blocking (yt-dlp, ffmpeg). Run it in a worker thread
-            # so the event loop keeps serving other requests.
-            result = await run_in_threadpool(
-                youtube_service.download_audio,
-                url=video_url,
-                audio_quality=youtube_request.audio_quality,
-                audio_format=youtube_request.audio_format,
-                extract_metadata=youtube_request.extract_metadata,
-                started_at=started_at
-            )
-            if not result['success']:
-                metrics.record_failure()
+        job = {
+            'url': video_url,
+            'audio_quality': youtube_request.audio_quality,
+            'audio_format': youtube_request.audio_format,
+            'extract_metadata': youtube_request.extract_metadata,
+        }
+        result = await run_in_threadpool(youtube_service.find_stored_audio, **job)
+        if result is None:
+            # Download the audio with metrics tracking
+            with MetricsContext("youtube_download") as metrics:
+                # download_audio is blocking (yt-dlp, ffmpeg). Run it in a worker thread
+                # so the event loop keeps serving other requests.
+                result = await run_in_threadpool(
+                    youtube_service.download_audio, **job, started_at=started_at
+                )
+                if not result['success']:
+                    metrics.record_failure()
         
         if not result['success']:
             # 502: the upstream download failed. 422: the video is over a limit.
@@ -172,7 +175,8 @@ async def youtube_to_mp3(
             filename=result['filename'],
             file_size_mb=result['file_size_mb'],
             metadata=result.get('metadata'),
-            download_url=download_url
+            download_url=download_url,
+            cached=result.get('cached', False)
         )
         
     except HTTPException:

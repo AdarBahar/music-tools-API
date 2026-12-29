@@ -97,6 +97,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/health` shows status only to callers without a valid key. The Redis password is always hidden.
 
 ### Added
+- The API returns the stored result when a request is equal to an earlier one (the same video, or the same file, with the same options). The response has the new field `cached`. Set `ENABLE_RESULT_CACHE=false` to do each job again.
 - The setting `MAX_OUTPUT_SIZE_MB` limits the size of the output directory. The API removes the results with the oldest last use first, after each job and in the periodic cleanup. It never removes a result from the last 15 minutes. The default 0 means no limit.
 - The setting `STEM_MP3_BITRATE_KBPS` (default 192) for the bit rate of MP3 stems. The API does not start with a value that MP3 does not have.
 - Each response has the header `X-Request-ID`, and each log line of a request shows the same ID in brackets. A client can send its own `X-Request-ID` (letters, digits, `.`, `_` and `-`, up to 64 characters).

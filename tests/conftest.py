@@ -18,6 +18,7 @@ os.environ.update({
     "RATE_LIMIT_STORAGE_URI": "memory://",
     "REDIS_URL": "redis://user:secret@redis.invalid:6379/0",
     "LOG_LEVEL": "CRITICAL",
+    "ENABLE_RESULT_CACHE": "false",  # most tests send the same file again
 })
 
 import pytest  # noqa: E402

@@ -150,6 +150,7 @@ The table lists the most common settings. The file `.env.example` lists all sett
 | `MAX_DOWNLOAD_SIZE_MB` | `500` | Largest YouTube download. `0` means no limit |
 | `FILE_RETENTION_HOURS` | `48` | How long output files stay on disk |
 | `MAX_OUTPUT_SIZE_MB` | `0` | Largest size of the output directory. `0` means no limit |
+| `ENABLE_RESULT_CACHE` | `true` | Return the stored result when a request is equal to an earlier one |
 | `MAX_CONCURRENT_OPERATIONS` | `1` | Stem separations at the same time in each API process |
 | `OPERATION_WAIT_SECONDS` | `30` | How long a stem request waits for a free slot before a 503 |
 | `CLEANUP_INTERVAL_HOURS` | `24` | How often the cleanup job runs |

@@ -63,6 +63,8 @@ class Settings(BaseSettings):
     FILE_RETENTION_HOURS: int = 48
     # Largest size of OUTPUT_DIR. The results with the oldest last use go first. 0 means no limit.
     MAX_OUTPUT_SIZE_MB: int = Field(default=0, ge=0)
+    # Return the stored result when a request is equal to an earlier one.
+    ENABLE_RESULT_CACHE: bool = True
     
     # YouTube Download Settings
     DEFAULT_AUDIO_QUALITY: int = 0  # 0 = best, 10 = worst

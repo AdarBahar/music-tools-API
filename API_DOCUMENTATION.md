@@ -106,6 +106,15 @@ A validation error (HTTP 422) returns a list in `detail`. Each item has `loc`, `
 
 Each response has the header `X-Request-ID`. The log lines of the request show the same ID in brackets. To use your own ID, send the header `X-Request-ID` with 1 to 64 letters, digits, `.`, `_` or `-`. The server replaces any other value.
 
+## Stored results
+
+When a request is equal to an earlier one, the API returns the stored result immediately. The response has `"cached": true` and the same `file_id` or `job_id` as before.
+
+- **YouTube**: the same video, `audio_format`, `audio_quality` and `extract_metadata`. The form of the link is not important.
+- **Stems**: the same file content and file name, `model` and `output_format`. The first job must have all the stems of the new request.
+
+A result is available until about one hour before the cleanup can remove its files. All API keys share the stored results. The request counts for the rate limit. Set `ENABLE_RESULT_CACHE=false` to do each job again.
+
 ## Endpoints
 
 ### GET /health
@@ -490,6 +499,7 @@ The file `.env.example` lists all settings with comments. These settings are the
 | `CLEANUP_INTERVAL_HOURS` | `24` | How often the cleanup job runs |
 | `FILE_RETENTION_HOURS` | `48` | How long output files stay on the server |
 | `MAX_OUTPUT_SIZE_MB` | `0` | Largest size of the output directory. The API removes the results with the oldest last use first, but none from the last 15 minutes. `0` means no limit |
+| `ENABLE_RESULT_CACHE` | `true` | Returns the stored result of an equal, earlier request |
 | `DEFAULT_AUDIO_QUALITY` | `0` | Default `audio_quality` |
 | `DEFAULT_AUDIO_FORMAT` | `mp3` | Default `audio_format` |
 | `DEFAULT_DEMUCS_MODEL` | `htdemucs` | Default `model` |

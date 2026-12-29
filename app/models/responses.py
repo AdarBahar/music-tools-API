@@ -27,6 +27,7 @@ class YouTubeToMP3Response(BaseModel):
     file_size_mb: Optional[float] = None
     metadata: Optional[VideoMetadata] = None
     download_url: Optional[str] = None
+    cached: bool = False  # True for the stored result of an equal, earlier request
     error: Optional[str] = None
 
 
@@ -45,6 +46,7 @@ class StemSeparationResponse(BaseModel):
     job_id: Optional[str] = None
     stems: Optional[StemFiles] = None
     processing_time_seconds: Optional[float] = None
+    cached: bool = False  # True for the stored result of an equal, earlier request
     error: Optional[str] = None
 
 
