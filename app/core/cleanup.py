@@ -2,6 +2,8 @@
 File cleanup utilities for managing temporary files and old downloads
 """
 
+import fcntl
+import os
 import shutil
 import stat
 import time
@@ -9,7 +11,7 @@ import logging
 import threading
 import uuid
 from pathlib import Path
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 
 from .config import settings
 
@@ -95,6 +97,18 @@ def _size_and_last_use(path: Path) -> tuple[int, float]:
     return size, last_use
 
 
+@contextmanager
+def _storage_lock():
+    """Let one thread of one API process remove results. The lock ends with its process."""
+    with _storage_limit_lock:
+        directory = os.open(settings.OUTPUT_DIR, os.O_RDONLY)
+        try:
+            fcntl.flock(directory, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(directory)
+
+
 def enforce_storage_limit() -> int:
     """Remove the results with the oldest last use until OUTPUT_DIR fits MAX_OUTPUT_SIZE_MB.
 
@@ -106,7 +120,7 @@ def enforce_storage_limit() -> int:
         return 0
 
     removed = 0
-    with _storage_limit_lock:
+    with _storage_lock():
         entries = [(path, *_size_and_last_use(path)) for path in settings.OUTPUT_DIR.iterdir()]
         total = sum(size for _, size, _ in entries)
         newest = time.time() - STORAGE_LIMIT_MIN_AGE_SECONDS
