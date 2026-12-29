@@ -35,8 +35,8 @@ from app.core.cleanup import start_cleanup_scheduler
 from app.core.auth import verify_api_key, has_detail_access, startup_warnings
 from app.core.memory_management import process_manager
 from app.core.metrics import init_metrics
-from app.core.middleware import ObservabilityMiddleware, TimeoutMiddleware
-from app.core.request_id import HEADER as REQUEST_ID_HEADER, RequestIDMiddleware, add_request_id_to_logs
+from app.core.middleware import ObservabilityMiddleware, RequestIDMiddleware, TimeoutMiddleware
+from app.core.request_id import HEADER as REQUEST_ID_HEADER, add_request_id_to_logs
 
 # Configure logging
 add_request_id_to_logs()
