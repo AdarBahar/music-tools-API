@@ -142,9 +142,9 @@ Rate limits apply per client IP address. The default values are:
 | Route | Limit |
 |-------|-------|
 | `POST /api/v1/youtube-to-mp3` | 3 per minute |
-| `POST /api/v1/separate-stems` | 3 per minute |
+| `POST /api/v1/separate-stems`, `POST /api/v1/jobs/separate-stems` | 3 per minute |
 | File downloads, `GET /api/v1/youtube-info` | 20 per minute |
-| Info routes (models, stats, download info, health) | 60 per minute |
+| Info routes (job state, models, stats, download info, health) | 60 per minute |
 
 The API uses the address of the direct client, unless the client connects through a proxy in `TRUSTED_PROXIES`.
 

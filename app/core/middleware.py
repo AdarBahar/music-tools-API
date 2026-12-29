@@ -169,7 +169,7 @@ class ObservabilityMiddleware:
 
         # Extra context for 400/422 on stem uploads. Narrow on purpose, to avoid noisy logs.
         path = request.url.path
-        if path == "/api/v1/separate-stems" and status_code in (400, 422):
+        if path.startswith("/api/v1/") and path.endswith("/separate-stems") and status_code in (400, 422):
             headers = request.headers
             logging.getLogger("uvicorn.error").warning(
                 "Bad request to %s %s (status=%s, http=%s, ct=%s, cl=%s, te=%s, origin=%s, ua=%s, xff=%s)",

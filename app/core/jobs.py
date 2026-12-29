@@ -35,9 +35,18 @@ class QueueFullError(RuntimeError):
     """Raised when MAX_QUEUED_JOBS jobs already wait."""
 
 
+def _start_time(pid: int) -> float:
+    """Return a value that identifies the start. Raises psutil.NoSuchProcess."""
+    try:
+        # Ticks since the boot. create_time() on Linux changes when the system clock is set.
+        return int(Path(f"/proc/{pid}/stat").read_bytes().rpartition(b")")[2].split()[19])
+    except (FileNotFoundError, ProcessLookupError):
+        return psutil.Process(pid).create_time()  # a Mac has no /proc
+
+
 def _this_process() -> list:
     # A new container uses the same process ID again, so the start time is necessary.
-    return [socket.gethostname(), os.getpid(), psutil.Process().create_time()]
+    return [socket.gethostname(), os.getpid(), _start_time(os.getpid())]
 
 
 def _owner_is_gone(owner: list) -> bool:
@@ -46,7 +55,7 @@ def _owner_is_gone(owner: list) -> bool:
         # A new container has a new name. Its old jobs cannot continue.
         return True
     try:
-        return psutil.Process(pid).create_time() != started
+        return _start_time(pid) != started
     except psutil.NoSuchProcess:
         return True
 

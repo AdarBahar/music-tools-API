@@ -125,7 +125,8 @@ deploy:
 - Use shared storage for uploads/outputs
 
 ### Background Processing
-- The code does not use a task queue. Downloads and separations run in worker threads inside the API process.
+- `POST /api/v1/jobs/separate-stems` puts a separation into a queue in the memory of the API process. A stop of the process loses the jobs. The other downloads and separations run while the client waits.
+- API instances that share the outputs must run on the same host. An instance on a different host shows the jobs of the others as failed.
 - Redis stores the rate limit counters. Share one Redis instance between API instances so that the limits apply to all of them.
 
 ## Security

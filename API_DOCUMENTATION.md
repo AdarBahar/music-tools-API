@@ -32,7 +32,7 @@ API key checks are off by default (`REQUIRE_API_KEY=false`). The file `.env.exam
 When checks are on, these routes require a valid key:
 
 - `POST /api/v1/youtube-to-mp3` and `GET /api/v1/youtube-info`
-- `POST /api/v1/separate-stems`, `GET /api/v1/models`, and `GET /api/v1/formats`
+- `POST /api/v1/separate-stems`, `POST /api/v1/jobs/separate-stems`, `GET /api/v1/jobs/{job_id}`, `GET /api/v1/models`, and `GET /api/v1/formats`
 - All `/api/v1/download/...` routes, `GET /api/v1/stats`, and `POST /api/v1/cleanup`
 - `GET /metrics`
 
@@ -56,8 +56,9 @@ Rate limits apply when `ENABLE_RATE_LIMITING=true` (the default). The limit appl
 |-------|-------|
 | `POST /api/v1/youtube-to-mp3` | 3 per minute |
 | `POST /api/v1/separate-stems` | 3 per minute |
+| `POST /api/v1/jobs/separate-stems` | 3 per minute |
 | `GET /api/v1/download/...` (files and stems), `GET /api/v1/youtube-info` | 20 per minute |
-| `GET /api/v1/download/{file_id}/info`, `GET /api/v1/models`, `GET /api/v1/stats`, `GET /health`, `GET /` | 60 per minute |
+| `GET /api/v1/jobs/{job_id}`, `GET /api/v1/download/{file_id}/info`, `GET /api/v1/models`, `GET /api/v1/stats`, `GET /health`, `GET /` | 60 per minute |
 | `GET /api/v1/formats`, `POST /api/v1/cleanup` | No limit |
 
 The limit values come from `RATE_LIMIT_HEAVY_OPERATIONS`, `RATE_LIMIT_LIGHT_OPERATIONS`, and `RATE_LIMIT_INFO_OPERATIONS`.
@@ -92,15 +93,18 @@ A validation error (HTTP 422) returns a list in `detail`. Each item has `loc`, `
 |--------|---------|--------|
 | 400 | Invalid parameter, invalid YouTube URL path or query, invalid UUID, unsupported model or format, invalid stem name | Most routes |
 | 401 | API key missing or invalid | Routes that need a key |
-| 404 | File not found | Download routes |
+| 404 | File or job not found | Download routes, `GET /api/v1/jobs/{job_id}` |
 | 413 | Request body too large. The limit for an upload is `MAX_FILE_SIZE_MB` plus 1 MB for the form data. The limit for a JSON body is 64 KB. | `POST` routes with a body |
 | 422 | Invalid request body: URL on another host, unsupported `audio_format`, `audio_quality` outside 0 to 10. Also a stream that is live now, or a video over `MAX_VIDEO_DURATION_MINUTES` or `MAX_DOWNLOAD_SIZE_MB`. | `POST /api/v1/youtube-to-mp3` |
 | 429 | Rate limit exceeded | Routes with a limit |
 | 500 | Internal error or separation failed | Any route |
 | 502 | Download failed, or a stream that has not started | `POST /api/v1/youtube-to-mp3` |
 | 503 | Server busy (no free slot after `OPERATION_WAIT_SECONDS`) or low memory. The response has the header `Retry-After: 30`. | `POST /api/v1/separate-stems` |
+| 503 | The queue is full. The response has the header `Retry-After: 60`. | `POST /api/v1/jobs/separate-stems` |
 | 504 | Request time limit reached | Any route |
 | 507 | Disk full | `POST /api/v1/separate-stems` |
+
+A job in the queue that fails has the same status codes in the field `status_code`. The request for its state returns 200.
 
 ## Request ID
 
@@ -113,7 +117,7 @@ When a request is equal to an earlier one, the API returns the stored result imm
 - **YouTube**: the same video, `audio_format`, `audio_quality` and `extract_metadata`. The form of the link is not important.
 - **Stems**: the same file content and file name, `model` and `output_format`. The first job must have all the stems of the new request.
 
-A result is available until about one hour before the cleanup can remove its files. All API keys share the stored results. The request counts for the rate limit. Set `ENABLE_RESULT_CACHE=false` to do each job again.
+A result is available until about one hour before the cleanup can remove its files. All API keys share the stored results. The request counts for the rate limit. Set `ENABLE_RESULT_CACHE=false` to do each job again. A job in the queue looks for a stored result when its turn comes.
 
 ## Endpoints
 
@@ -354,13 +358,13 @@ Read the state of a job. One request each 10 seconds is sufficient.
 
 | Field | Description |
 |-------|-------------|
-| `status` | `queued`, `running`, `completed` or `failed` |
+| `status` | `queued`, `running`, `completed` or `failed`. A `running` job with the progress 0 can still wait for a slot that a direct request uses |
 | `progress` | From 0 to 1. It changes when Demucs starts the next part of the audio |
 | `result` | `null`, or for `completed`: the response of `/api/v1/separate-stems`. Use its download links. Its `job_id` is the ID of the files, not of the queue |
 | `error` | `null`, or for `failed`: the reason |
 | `status_code` | `null`, or for `failed`: the HTTP status that `/api/v1/separate-stems` returns for this error |
 
-A job that waits or runs is lost when the server stops. Its status is then `failed` with the `status_code` 503. An unknown job, or a job that the cleanup removed, returns 404.
+A job that waits or runs is lost when the server stops. Its status is then `failed` with the `status_code` 503. An unknown job, or a job that the cleanup removed, returns 404. The cleanup also removes a job that waits longer than `FILE_RETENTION_HOURS`. Keep this value above the longest time in the queue.
 
 ### GET /api/v1/models
 
@@ -507,7 +511,7 @@ Remove the files that are older than `FILE_RETENTION_HOURS`. The periodic cleanu
 
 The server stops a request after these times:
 
-- Stem separation: `STEM_SEPARATION_TIMEOUT` (1800 seconds), after a wait of up to `OPERATION_WAIT_SECONDS` (30 seconds) for a free slot. The full request, with the upload and the conversion, has 30 more seconds.
+- Stem separation: `STEM_SEPARATION_TIMEOUT` (1800 seconds), after a wait of up to `OPERATION_WAIT_SECONDS` (30 seconds) for a free slot. The full request, with the upload and the conversion, has 30 more seconds. For the queue, the upload has the same limit as the full request, and the wait in the queue has no limit.
 - YouTube download and info: `YOUTUBE_DOWNLOAD_TIMEOUT` (600 seconds). The download stops at this limit and the file is not stored. If a conversion is running, it completes first.
 - Health and stats: 30 seconds
 - All other routes: `API_REQUEST_TIMEOUT` (120 seconds)

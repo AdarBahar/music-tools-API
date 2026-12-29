@@ -4,7 +4,9 @@ import json
 import threading
 import time
 import uuid
+from pathlib import Path
 
+import psutil
 import pytest
 
 from app.core import jobs
@@ -159,6 +161,20 @@ def test_a_job_of_a_server_that_is_gone_is_failed(client, auth, change):
                  "created_at": "2026-12-29T00:00:00+00:00", "owner": owner})
     job = client.get(f"/api/v1/jobs/{job_id}", headers=auth).json()
     assert (job["status"], job["status_code"]) == ("failed", 503)
+
+
+@pytest.mark.skipif(not Path("/proc/self/stat").exists(), reason="needs the /proc of Linux")
+def test_a_change_of_the_system_clock_does_not_fail_a_job(monkeypatch):
+    owner = jobs._this_process()
+    real = psutil.Process.create_time
+    monkeypatch.setattr(psutil.Process, "create_time", lambda self: real(self) + 3600)
+    assert not jobs._owner_is_gone(owner)
+
+
+def test_a_bad_upload_is_in_the_log(add, caplog):
+    caplog.set_level("WARNING")
+    add(model="x")
+    assert "Bad request to POST /api/v1/jobs/separate-stems" in caplog.text
 
 
 def test_the_stop_of_the_server_fails_the_waiting_jobs():
