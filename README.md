@@ -46,6 +46,7 @@ Notes:
 - Ports 8001 (API) and 6380 (Redis) accept connections from the same machine only. To open the API to the network, set `API_BIND_ADDRESS=0.0.0.0` in `.env` and turn on API keys.
 - Compose maps host port 8001 to container port 8000. To use another host port, change the `ports` value in `docker-compose.yml`.
 - Compose sets `REDIS_URL` for the API container. Do not change `REDIS_URL` in `.env` for Docker.
+- Open `/ui` in a browser to use the API as a web page: convert, download, split and listen. It asks for an API key when `REQUIRE_API_KEY=true`.
 - The Compose file sets `DEBUG=false`. The Swagger UI and ReDoc pages are available only when `DEBUG=true`. See [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
 - The Nginx service starts only with the production profile: `docker compose --profile production up -d`. See [DEPLOYMENT.md](DEPLOYMENT.md).
 - For more settings and for troubleshooting, see [INSTALLATION.md](INSTALLATION.md).

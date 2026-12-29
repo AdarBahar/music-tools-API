@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Music Tools</title>
+<link rel="icon" href="data:,">
+<style nonce="{{nonce}}">
+:root {
+  color-scheme: light dark;
+  --desk: #dbe3e4; --panel: #f6f9f8; --ink: #17292f; --soft: #52666c; --line: #b3c1c4; --bad: #a8231c;
+  --vocals: #b8326f; --drums: #b36200; --bass: #2a62b8; --other: #2f7d52;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --desk: #18262b; --panel: #22343a; --ink: #e6eeee; --soft: #a3b5b9; --line: #44595f; --bad: #ff9c90;
+    --vocals: #f07fae; --drums: #eda04a; --bass: #7fabf2; --other: #72c597;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; background: var(--desk); color: var(--ink);
+  font: 1rem/1.5 "Avenir Next", Avenir, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+}
+main { max-width: 52rem; margin: 0 auto; padding: 1.5rem 1.25rem 5rem; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: 2.25rem; }
+h1 { font-size: 1rem; font-weight: 600; margin: 0; }
+h2 { font-size: 1.75rem; font-weight: 600; line-height: 1.2; letter-spacing: -.015em; margin: 0 0 1rem; overflow-wrap: anywhere; }
+p { margin: 0 0 1rem; max-width: 62ch; }
+.soft { color: var(--soft); }
+
+/* The signal path: one line from the source to the song. It divides into the stems. */
+.step { position: relative; padding: 0 0 3rem 4rem; }
+.step::before { content: ""; position: absolute; left: .5rem; top: .55rem; bottom: -.55rem; width: 3px; background: var(--ink); }
+.step.last::before { display: none; }
+.step::after {
+  content: ""; position: absolute; left: calc(.5rem - 6px); top: .55rem; width: 15px; height: 15px;
+  border-radius: 50%; background: var(--desk); border: 3px solid var(--ink);
+}
+.step.done::after { background: var(--ink); }
+#wires { position: absolute; left: 0; top: 0; width: 4rem; height: 100%; overflow: visible; pointer-events: none; }
+#wires path { fill: none; stroke-width: 3; stroke-linecap: round; }
+#wires .track { stroke: var(--line); }
+#wires .signal { stroke-dasharray: 1; transition: stroke-dashoffset .8s ease-out; }
+
+label, legend { font-weight: 500; }
+input, select, button { font: inherit; color: inherit; }
+input[type=text], input[type=url], input[type=password], select {
+  width: 100%; height: 2.75rem; padding: 0 .75rem; background: var(--panel); border: 1px solid var(--soft); border-radius: 4px;
+}
+button, .button {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0 1.15rem;
+  border: 1px solid var(--ink); border-radius: 4px; background: transparent; color: var(--ink);
+  font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap;
+}
+button:hover, .button:hover { background: var(--panel); }
+.main { background: var(--ink); color: var(--desk); }
+.main:hover { background: var(--ink); opacity: .88; }
+button:disabled { opacity: .5; cursor: default; }
+.link { min-height: 0; padding: 0; border: 0; font-weight: 500; text-decoration: underline; text-underline-offset: .2em; }
+.link:hover { background: none; text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--bass); outline-offset: 2px; }
+h2:focus-visible { outline: none; }  /* the script moves the focus here for screen readers */
+legend { padding: 0; }
+fieldset { border: 0; margin: 0 0 1.25rem; padding: 0; min-width: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; margin-bottom: 1rem; }
+.row > * { flex: 1 1 11rem; }
+.row > button { flex: 0 0 auto; }
+.row > .wide { flex-basis: 100%; }
+.checks { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; }
+.checks label, .check { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; cursor: pointer; }
+input[type=checkbox] { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--ink); }
+#drop { border: 1px dashed var(--soft); border-radius: 4px; padding: 1rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+#drop.over { background: var(--panel); border-style: solid; }
+#file { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#file:focus-visible + .button { outline: 3px solid var(--bass); outline-offset: 2px; }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: center; margin-top: 1rem; }
+.error { color: var(--bad); font-weight: 500; margin: 1rem 0 0; overflow-wrap: anywhere; }
+.error:empty, .status:empty { display: none; }
+.status { margin: 1rem 0; }
+audio { width: 100%; display: block; }
+
+.transport { display: flex; align-items: center; gap: 1rem; margin-bottom: .75rem; }
+.transport button { min-width: 5.5rem; }
+#seek { flex: 1; min-width: 4rem; accent-color: var(--ink); height: 2.75rem; }
+#time { font-variant-numeric: tabular-nums; }
+.lane {
+  --stem: var(--soft);
+  display: grid; grid-template-columns: 4.75rem auto minmax(0, 1fr) auto; gap: .75rem; align-items: center;
+  min-height: 5rem; border-top: 1px solid var(--line);
+}
+.lane:last-child { border-bottom: 1px solid var(--line); }
+.lane[data-stem=vocals] { --stem: var(--vocals); }
+.lane[data-stem=drums] { --stem: var(--drums); }
+.lane[data-stem=bass] { --stem: var(--bass); }
+.lane[data-stem=other] { --stem: var(--other); }
+.lane strong { color: var(--stem); font-weight: 600; }
+.lane .switches { display: flex; gap: .375rem; }
+.lane .switches button { min-height: 2.5rem; padding: 0 .7rem; border-color: var(--line); }
+.lane .switches button[aria-pressed=true] { background: var(--stem); border-color: var(--stem); color: var(--desk); }
+.lane canvas { width: 100%; height: 3.25rem; display: block; cursor: pointer; }
+.lane.silent canvas, .lane.silent strong { opacity: .35; }
+.lane.pending { grid-template-columns: 1fr; }
+@media (max-width: 40rem) {
+  .step { padding-left: 2.5rem; }
+  #wires { width: 2.5rem; }
+  h2 { font-size: 1.4rem; }
+  .lane { grid-template-columns: 1fr auto auto; gap: .5rem; padding: .75rem 0; }
+  .lane .button { padding: 0 .8rem; }
+  .lane.pending { grid-template-columns: 1fr; }
+  .lane canvas, .lane audio { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Music Tools</h1>
+    <button class="link" id="change-key" type="button" hidden>Change API key</button>
+  </header>
+
+  <form id="key-form" class="step last" hidden>
+    <h2>Connect to the API</h2>
+    <p>Enter an API key of this server. It is a value of <code>VALID_API_KEYS</code> in the server’s <code>.env</code> file.</p>
+    <div class="row">
+      <div><label for="key">API key</label><input id="key" type="password" autocomplete="off" required></div>
+      <button class="main">Connect</button>
+    </div>
+    <label class="check"><input id="remember" type="checkbox"> Remember the key in this browser</label>
+    <p class="error" role="alert"></p>
+  </form>
+
+  <section id="source" class="step last" hidden>
+    <h2>Choose a song</h2>
+    <form id="convert-form">
+      <div class="row">
+        <div class="wide"><label for="url">YouTube link</label><input id="url" type="url" placeholder="https://www.youtube.com/watch?v=…" required></div>
+        <div><label for="audio-format">Format</label><select id="audio-format"></select></div>
+        <div id="quality-box"><label for="quality">Quality</label>
+          <select id="quality">
+            <option value="0">Best</option><option value="2">High</option><option value="5">Medium</option><option value="9">Small file</option>
+          </select></div>
+        <button class="main" id="convert">Convert</button>
+      </div>
+    </form>
+    <div id="drop">
+      <input id="file" type="file"><label class="button" for="file">Choose a file</label>
+      <span class="soft" id="file-help"></span>
+    </div>
+    <p class="status" role="status"></p>
+    <p class="error" role="alert"></p>
+  </section>
+
+  <section id="song" class="step last" hidden>
+    <h2 id="title" tabindex="-1"></h2>
+    <audio id="player" controls></audio>
+    <div class="actions">
+      <a class="button" id="save-song">Download song</a>
+      <button class="link" id="restart" type="button">Choose a different song</button>
+    </div>
+    <p class="status" role="status"></p>
+    <p class="error" role="alert"></p>
+  </section>
+
+  <section id="split" class="step last" hidden>
+    <svg id="wires" aria-hidden="true"></svg>
+    <h2 id="split-title" tabindex="-1">Split into stems</h2>
+    <form id="split-form">
+      <fieldset><legend>Stems to keep</legend><div class="checks" id="stems"></div></fieldset>
+      <div class="row">
+        <div><label for="model">Model</label><select id="model"></select></div>
+        <div><label for="stem-format">Format</label><select id="stem-format"></select></div>
+        <button class="main" id="split-button">Split</button>
+      </div>
+      <p class="soft">A full song takes several minutes. After the upload, you can close this page and come back to it.</p>
+    </form>
+    <p class="status" role="status"></p>
+    <div class="transport" id="transport" hidden>
+      <button class="main" id="play" type="button">Play</button>
+      <input id="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Position">
+      <span id="time">0:00</span>
+    </div>
+    <div id="lanes"></div>
+    <div class="actions" id="stem-actions" hidden>
+      <button id="save-all" type="button">Download all stems</button>
+      <button class="link" id="again" type="button">Split again with other options</button>
+    </div>
+    <p class="error" role="alert"></p>
+  </section>
+</main>
+
+<script type="application/json" id="settings">{{settings}}</script>
+<script nonce="{{nonce}}">
+"use strict";
+const $ = id => document.getElementById(id);
+const CONFIG = JSON.parse($("settings").textContent);
+const MODELS = {
+  htdemucs: "Standard", htdemucs_ft: "Fine-tuned, about four times slower",
+  mdx_extra: "MDX extra", mdx_extra_q: "MDX extra, small",
+};
+const FIXED_QUALITY = ["wav", "flac", "opus"];
+const LONG_SONG = 12 * 60;  // seconds. The mixer keeps the decoded audio in memory.
+const KEY = "music-tools-key", SESSION = "music-tools-session";
+
+/* ---------- storage and requests ---------- */
+
+function store(area, name, value) {
+  try { value === null ? area.removeItem(name) : area.setItem(name, value); } catch { /* storage is off */ }
+}
+function load(area, name) { try { return area.getItem(name); } catch { return null; } }
+
+let key = load(sessionStorage, KEY) || load(localStorage, KEY) || "";
+let session = {};   // what a reload needs: title, filename, downloadUrl, jobUrl, stems
+let song = null;    // the audio as a File
+let run = 0;        // a new song makes the answers for the old one invalid
+let requests = new AbortController();
+
+/** Stop the work for the current song. Returns the number of the new run. */
+function cancel() {
+  requests.abort();
+  requests = new AbortController();
+  $("convert").disabled = $("file").disabled = $("split-button").disabled = false;
+  say($("source"), ""); say($("split"), "");
+  return ++run;
+}
+
+function saveSession(changes) {
+  session = { ...session, ...changes };
+  store(localStorage, SESSION, JSON.stringify(session));
+}
+function newSession(values = {}) {
+  session = {};
+  values.title ? saveSession(values) : store(localStorage, SESSION, null);
+}
+
+class ApiError extends Error {
+  constructor(message, status) { super(message); this.status = status; }
+}
+
+async function api(path, options = {}) {
+  const used = key;
+  let response;
+  try {
+    response = await fetch(path, {
+      signal: requests.signal, ...options, headers: { ...options.headers, ...(used && { [CONFIG.keyHeader]: used }) },
+    });
+  } catch {
+    throw new ApiError("The server does not answer. Check that it runs, then try again.", 0);
+  }
+  if (response.ok) return response;
+  const body = await response.json().catch(() => ({}));
+  const detail = Array.isArray(body.detail) ? body.detail.map(item => item.msg).join(". ") : body.detail;
+  if (response.status === 401) {
+    if (used === key) showKeyForm("The server refused this API key. Enter a valid key.");
+    throw new ApiError("The API key is not valid.", 401);
+  }
+  if (response.status === 429) throw new ApiError("Too many requests. Wait a minute, then try again.", 429);
+  throw new ApiError(detail || body.error || `The server returned error ${response.status}.`, response.status);
+}
+/** Do a request again after a limit or a short interruption. */
+async function persist(request, onWait = () => {}) {
+  const current = run;
+  for (const wait of [5, 10, 20, 30, 0]) {
+    try {
+      return await request();
+    } catch (error) {
+      if (!wait || current !== run || ![0, 429, 503].includes(error.status ?? 0)) throw error;
+      onWait();
+      await pause(wait * 1000);
+      if (current !== run) throw error;
+    }
+  }
+}
+const getFile = (path, name) => persist(async () => {
+  const blob = await (await api(path)).blob();
+  return new File([blob], name, { type: blob.type });
+});
+
+/* ---------- small helpers ---------- */
+
+const say = (section, text) => { section.querySelector(".status").textContent = text; };
+const fail = (section, error) => { section.querySelector(".error").textContent = error ? error.message || String(error) : ""; };
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const capital = text => text[0].toUpperCase() + text.slice(1);
+/** Wait. cancel() ends the wait, so the caller must compare the run after it. */
+const pause = ms => new Promise(done => {
+  setTimeout(done, ms);
+  requests.signal.addEventListener("abort", done, { once: true });
+});
+const list = names => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+function fill(select, values, selected, label = v => v.toUpperCase()) {
+  select.replaceChildren(...values.map(v => new Option(label(v), v, v === selected, v === selected)));
+}
+function show(...visible) {
+  const steps = [$("key-form"), $("source"), $("song"), $("split")];
+  for (const step of steps) step.hidden = !visible.includes(step);
+  const shown = steps.filter(step => !step.hidden);
+  for (const step of steps) {
+    step.classList.toggle("last", step === shown.at(-1));
+    step.classList.toggle("done", shown.includes(step) && step !== shown.at(-1));
+  }
+}
+function save(url, name) {
+  const link = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.append(link); link.click(); link.remove();
+}
+/** Show the seconds while a request without progress runs. Returns the function that stops it. */
+function count(section, text) {
+  const start = Date.now(), current = run;
+  const tick = () => say(section, `${text} ${clock((Date.now() - start) / 1000)}`);
+  tick();
+  const timer = setInterval(tick, 1000);
+  return () => { clearInterval(timer); if (current === run) say(section, ""); };
+}
+
+/* ---------- key ---------- */
+
+function showKeyForm(message) {
+  mixer.stop();
+  $("player").pause();
+  $("change-key").hidden = true;
+  fail($("key-form"), message);
+  if ($("key-form").hidden) $("key").value = "";
+  show($("key-form"));
+  $("key").select();
+}
+
+$("key-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  key = $("key").value.trim();
+  try {
+    await api("/api/v1/models");
+  } catch (error) {
+    if (error.status !== 401) fail($("key-form"), error);
+    return;
+  }
+  const remember = $("remember").checked;
+  store(sessionStorage, KEY, key);
+  store(localStorage, KEY, remember ? key : null);
+  $("key").value = "";
+  open();
+});
+$("change-key").addEventListener("click", () => {
+  cancel();
+  store(sessionStorage, KEY, null); store(localStorage, KEY, null);
+  key = "";
+  showKeyForm("");
+});
+
+/* ---------- step 1: the source ---------- */
+
+fill($("audio-format"), CONFIG.audioFormats, CONFIG.audioFormat);
+const showQuality = () => { $("quality-box").hidden = FIXED_QUALITY.includes($("audio-format").value); };
+$("audio-format").addEventListener("change", showQuality);
+showQuality();
+$("file").accept = CONFIG.extensions.join(",");
+$("file-help").textContent = `or drop it here. ${CONFIG.extensions.map(e => e.slice(1).toUpperCase()).join(", ")}, up to ${CONFIG.maxFileMb} MB.`;
+
+$("convert-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const section = $("source"), current = cancel(), format = $("audio-format").value;
+  fail(section, "");
+  $("convert").disabled = $("file").disabled = true;
+  const stop = count(section, "Converting. This can take a few minutes.");
+  try {
+    const result = await (await api("/api/v1/youtube-to-mp3", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: $("url").value.trim(), audio_format: format, audio_quality: Number($("quality").value) }),
+    })).json();
+    const file = await getFile(result.download_url, result.filename);
+    if (current !== run) return;
+    newSession({ title: result.metadata?.title || result.filename, filename: result.filename, downloadUrl: result.download_url });
+    openSong(file);
+  } catch (error) {
+    if (current === run) fail(section, error);
+  } finally {
+    stop();
+    if (current === run) $("convert").disabled = $("file").disabled = false;
+  }
+});
+
+function chooseFile(file) {
+  if (!file || $("convert").disabled) return;
+  const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+  if (!CONFIG.extensions.includes(extension)) {
+    return fail($("source"), `${file.name} is not an audio file that the server accepts.`);
+  }
+  if (file.size > CONFIG.maxFileMb * 1024 * 1024) {
+    return fail($("source"), `${file.name} is larger than ${CONFIG.maxFileMb} MB. Choose a smaller file or an MP3 version.`);
+  }
+  cancel();
+  newSession({ title: file.name.slice(0, file.name.lastIndexOf(".")), filename: file.name });
+  openSong(file);
+}
+$("file").addEventListener("change", () => { chooseFile($("file").files[0]); $("file").value = ""; });
+// A file that misses the box must not replace the page.
+addEventListener("dragover", event => event.preventDefault());
+addEventListener("drop", event => event.preventDefault());
+$("drop").addEventListener("dragover", () => $("drop").classList.add("over"));
+$("drop").addEventListener("dragleave", () => $("drop").classList.remove("over"));
+$("drop").addEventListener("drop", event => { $("drop").classList.remove("over"); chooseFile(event.dataTransfer.files[0]); });
+
+/* ---------- step 2: the song ---------- */
+
+let songUrl = "";
+function openSong(file, focus = true) {
+  song = file;
+  URL.revokeObjectURL(songUrl);
+  songUrl = file ? URL.createObjectURL(file) : "";
+  fail($("source"), ""); fail($("song"), "");
+  $("title").textContent = session.title;
+  $("player").hidden = $("save-song").hidden = $("again").hidden = !file;
+  if (file) {
+    $("player").src = songUrl;
+    $("save-song").href = songUrl;
+    $("save-song").download = session.filename;
+  } else {
+    $("player").removeAttribute("src");
+  }
+  showSplitForm();
+  show($("song"), $("split"));
+  if (focus) $("title").focus();
+}
+$("restart").addEventListener("click", () => {
+  cancel();
+  newSession();
+  song = null;
+  mixer.clear();
+  $("player").pause();
+  show($("source"));
+  $("url").value = "";
+  $("url").focus();
+});
+$("player").addEventListener("play", () => mixer.stop());
+
+/* ---------- step 3: the stems ---------- */
+
+$("stems").replaceChildren(...CONFIG.stems.map(name => {
+  const label = document.createElement("label");
+  const box = Object.assign(document.createElement("input"), { type: "checkbox", value: name, checked: true });
+  label.append(box, capital(name));
+  return label;
+}));
+fill($("model"), CONFIG.models, CONFIG.model, name => MODELS[name] || name);
+fill($("stem-format"), CONFIG.stemFormats, CONFIG.stemFormat);
+const chosenStems = () => [...$("stems").querySelectorAll("input:checked")].map(box => box.value);
+
+function showSplitForm() {
+  mixer.clear();
+  say($("split"), ""); fail($("split"), "");
+  $("split-title").textContent = "Split into stems";
+  $("split-form").hidden = !song;
+  if (!song) fail($("split"), "To split this song again, choose the file again.");
+}
+$("again").addEventListener("click", () => { cancel(); saveSession({ jobUrl: null, stems: null }); showSplitForm(); });
+
+$("split-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const section = $("split"), stems = chosenStems(), current = cancel();
+  if (!stems.length) return fail(section, "Choose at least one stem.");
+  if (song.size > CONFIG.maxFileMb * 1024 * 1024) {
+    return fail(section, `This song is larger than ${CONFIG.maxFileMb} MB. Convert it again as MP3 or with a lower quality to split it.`);
+  }
+  fail(section, "");
+  $("split-button").disabled = true;
+  const stop = count(section, "Sending the song to the server.");
+  try {
+    const form = new FormData();
+    // Browsers name some types differently from the API (audio/x-m4a). The API checks the content of this type.
+    form.append("file", new Blob([song], { type: "application/octet-stream" }), session.filename);
+    form.append("model", $("model").value);
+    form.append("output_format", $("stem-format").value);
+    form.append("stems", stems.join(","));
+    const job = await (await api("/api/v1/jobs/separate-stems", { method: "POST", body: form })).json();
+    if (current !== run) return;
+    saveSession({ jobUrl: job.status_url, stems });
+    stop();
+    await follow(current);
+  } catch (error) {
+    if (current === run) fail(section, error);
+  } finally {
+    stop();
+    if (current === run) $("split-button").disabled = false;
+  }
+});
+
+/** Read the state of the job until it ends, then open the mixer. */
+async function follow(current) {
+  const section = $("split");
+  $("split-form").hidden = true;
+  fail(section, "");
+  $("split-title").textContent = "Splitting";
+  mixer.expect(session.stems);
+  for (let polls = 0; ; polls++) {
+    let job;
+    try {
+      job = await (await api(session.jobUrl)).json();
+    } catch (error) {
+      if (current !== run || error.status === 401) return;
+      if (error.status === 404) {
+        saveSession({ jobUrl: null, stems: null });
+        showSplitForm();
+        return fail(section, song ? "The server no longer has this job. Split the song again."
+          : "The server no longer has this song. Choose a different song.");
+      }
+      fail(section, `${error.status ? error.message : "The server does not answer."} This page tries again by itself.`);
+      await pause(10000);
+      if (current !== run) return;
+      continue;
+    }
+    if (current !== run) return;
+    fail(section, "");
+    if (job.status === "completed") {
+      say(section, "Loading the stems.");
+      const files = Object.entries(job.result.stems).filter(([, path]) => path);
+      try {
+        await mixer.open(files, current);
+        if (current !== run) return;
+        say(section, "");
+        $("split-title").textContent = "Stems";
+        $("split-title").focus();
+      } catch (error) {
+        if (current !== run || error.status === 401) return;
+        say(section, "");
+        $("split-title").textContent = "Stems";
+        fail(section, error.status === 404
+          ? `The server deleted these stems. It keeps files for about ${CONFIG.retentionHours} hours.`
+          : "The stems are ready, but did not load. Wait a minute, then reload this page.");
+        $("stem-actions").hidden = false;
+        $("save-all").hidden = true;
+      }
+      return;
+    }
+    if (job.status === "failed") {
+      saveSession({ jobUrl: null, stems: null });
+      showSplitForm();
+      return fail(section, job.error || "The split failed. Try again.");
+    }
+    mixer.progress(job.progress);
+    say(section, job.status === "queued" ? "Waiting for an earlier job to end."
+      : job.progress > 0 ? `${Math.round(job.progress * 100)}% done` : "Starting the model.");
+    await pause(polls < 6 ? 5000 : 10000);  // Nginx permits 10 requests each minute, with a small reserve
+    if (current !== run) return;
+  }
+}
+
+/* ---------- the mixer ---------- */
+
+const mixer = {
+  lanes: [], context: null, sources: [], startedAt: 0, offset: 0, playing: false, duration: 0, amount: 0, frame: 0,
+
+  clear() {
+    this.stop();
+    for (const lane of this.lanes) if (lane.url) URL.revokeObjectURL(lane.url);
+    this.lanes = []; this.offset = 0; this.amount = 0; this.duration = 0;
+    $("lanes").replaceChildren();
+    $("transport").hidden = $("stem-actions").hidden = true;
+    $("save-all").hidden = false;
+    this.wires();
+  },
+
+  /** Empty lanes while the server works. */
+  expect(names) {
+    this.clear();
+    this.lanes = CONFIG.stems.filter(name => names.includes(name)).map(name => {
+      const element = document.createElement("div");
+      element.className = "lane pending";
+      element.dataset.stem = name;
+      element.append(Object.assign(document.createElement("strong"), { textContent: capital(name) }));
+      return { name, element, muted: false, solo: false };
+    });
+    $("lanes").replaceChildren(...this.lanes.map(lane => lane.element));
+    this.wires();
+  },
+
+  progress(amount) { this.amount = amount; this.wires(); },
+
+  async open(files, current) {
+    const loaded = {};
+    await Promise.all(files.map(async ([name, path]) => {
+      loaded[name] = await getFile(path, decodeURIComponent(path.slice(path.lastIndexOf("/") + 1)));
+    }));
+    if (current !== run) return;
+    this.lanes = this.lanes.filter(lane => loaded[lane.name]);
+    for (const lane of this.lanes) { lane.file = loaded[lane.name]; lane.url = URL.createObjectURL(lane.file); }
+    const length = await this.length(this.lanes[0].url);
+    let mix = length < LONG_SONG;
+    if (mix) {
+      try {
+        this.context ??= new AudioContext();
+        for (const lane of this.lanes) {
+          lane.buffer = await this.context.decodeAudioData(await lane.file.arrayBuffer());
+          if (current !== run) return;
+        }
+      } catch {
+        mix = false;  // the browser cannot decode the format, or has too little memory
+        for (const lane of this.lanes) lane.buffer = null;
+      }
+    }
+    for (const lane of this.lanes) mix ? this.build(lane) : this.buildPlayer(lane);
+    if (mix) {
+      this.duration = Math.max(...this.lanes.map(lane => lane.buffer.duration));
+      $("seek").max = this.duration;
+      $("transport").hidden = false;
+      this.levels();
+      this.tick();
+    }
+    $("stem-actions").hidden = false;
+    this.progress(1);
+  },
+
+  length: url => new Promise(done => {
+    const audio = new Audio();
+    audio.onloadedmetadata = () => done(audio.duration);
+    audio.onerror = () => done(Infinity);
+    audio.src = url;
+  }),
+
+  saveLink(lane) {
+    return Object.assign(document.createElement("a"), {
+      className: "button", href: lane.url, download: lane.file.name, textContent: "Download", ariaLabel: `Download ${lane.name}`,
+    });
+  },
+
+  build(lane) {
+    const make = (text, field) => {
+      const button = Object.assign(document.createElement("button"), { type: "button", textContent: text, ariaPressed: "false" });
+      button.setAttribute("aria-label", `${text} ${lane.name}`);
+      button.addEventListener("click", () => {
+        lane[field] = !lane[field];
+        button.ariaPressed = String(lane[field]);
+        this.levels();
+      });
+      return button;
+    };
+    const switches = document.createElement("div");
+    switches.className = "switches";
+    switches.append(make("Mute", "muted"), make("Solo", "solo"));
+    lane.canvas = document.createElement("canvas");
+    lane.canvas.addEventListener("click", event => this.seek(event.offsetX / lane.canvas.clientWidth * this.duration));
+    lane.gain = this.context.createGain();
+    lane.gain.connect(this.context.destination);
+    lane.element.classList.remove("pending");
+    lane.element.append(switches, lane.canvas, this.saveLink(lane));
+    this.measure(lane);
+  },
+
+  buildPlayer(lane) {
+    lane.element.classList.remove("pending");
+    const audio = Object.assign(document.createElement("audio"), { controls: true, src: lane.url });
+    lane.element.append(document.createElement("span"), audio, this.saveLink(lane));
+  },
+
+  measure(lane) {
+    const data = lane.buffer.getChannelData(0), bars = 400, size = Math.max(1, Math.floor(data.length / bars));
+    lane.peaks = Array.from({ length: bars }, (_, bar) => {
+      let peak = 0;
+      for (let i = bar * size, end = i + size; i < end; i += 8) peak = Math.max(peak, Math.abs(data[i] || 0));
+      return peak;
+    });
+  },
+
+  levels() {
+    const solo = this.lanes.some(lane => lane.solo);
+    for (const lane of this.lanes) {
+      const on = solo ? lane.solo : !lane.muted;
+      lane.gain.gain.setTargetAtTime(on ? 1 : 0, this.context.currentTime, .01);
+      lane.element.classList.toggle("silent", !on);
+    }
+  },
+
+  position() { return this.playing ? Math.max(0, this.context.currentTime - this.startedAt) : this.offset; },
+
+  async play() {
+    $("player").pause();
+    await this.context.resume();
+    if (this.playing) return;
+    if (this.offset >= this.duration - .05) this.offset = 0;
+    const when = this.context.currentTime + .05;  // all stems start at the same sample
+    this.sources = this.lanes.map(lane => {
+      const source = this.context.createBufferSource();
+      source.buffer = lane.buffer;
+      source.connect(lane.gain);
+      source.start(when, Math.min(this.offset, lane.buffer.duration));
+      return source;
+    });
+    this.startedAt = when - this.offset;
+    this.playing = true;
+    $("play").textContent = "Pause";
+    this.tick();
+  },
+
+  stop() {
+    if (!this.playing) return;
+    this.offset = Math.min(this.position(), this.duration);
+    this.playing = false;
+    cancelAnimationFrame(this.frame);
+    for (const source of this.sources) source.stop();
+    this.sources = [];
+    $("play").textContent = "Play";
+  },
+
+  seek(seconds) {
+    const playing = this.playing;
+    this.stop();
+    this.offset = Math.min(Math.max(0, seconds), this.duration);
+    playing && this.offset < this.duration - .05 ? this.play() : this.tick();
+  },
+
+  tick() {
+    const now = Math.min(this.position(), this.duration);
+    $("seek").value = now;
+    $("seek").setAttribute("aria-valuetext", `${clock(now)} of ${clock(this.duration)}`);
+    $("time").textContent = `${clock(now)} / ${clock(this.duration)}`;
+    for (const lane of this.lanes) this.draw(lane, now / this.duration);
+    if (!this.playing) return;
+    if (now >= this.duration) { this.stop(); this.offset = 0; return this.tick(); }
+    cancelAnimationFrame(this.frame);  // a seek or a resize also calls tick()
+    this.frame = requestAnimationFrame(() => { if (this.playing) this.tick(); });
+  },
+
+  draw(lane, played) {
+    const canvas = lane.canvas, scale = devicePixelRatio || 1;
+    if (!canvas) return;
+    const width = Math.round(canvas.clientWidth * scale), height = Math.round(canvas.clientHeight * scale);
+    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+    const pen = canvas.getContext("2d"), bars = Math.max(1, Math.floor(width / (4 * scale)));
+    pen.clearRect(0, 0, width, height);
+    pen.fillStyle = getComputedStyle(lane.element).getPropertyValue("--stem");
+    for (let bar = 0; bar < bars; bar++) {
+      const peak = lane.peaks[Math.floor(bar / bars * lane.peaks.length)];
+      const size = Math.max(2 * scale, peak * height);
+      pen.globalAlpha = bar / bars < played ? 1 : .4;
+      pen.fillRect(bar * 4 * scale, (height - size) / 2, 3 * scale, size);
+    }
+  },
+
+  /** One line for each lane. The coloured part shows the progress of the job. */
+  wires() {
+    const svg = $("wires"), section = $("split").getBoundingClientRect();
+    if (!section.height || !this.lanes.length) return svg.replaceChildren();
+    const end = svg.getBoundingClientRect().width - 10;
+    const paths = [];
+    for (const [index, lane] of this.lanes.entries()) {
+      const x = 9.5 + ((this.lanes.length - 1) / 2 - index) * 4;  // side by side, so each colour shows
+      const box = lane.element.querySelector("strong").getBoundingClientRect();
+      const y = box.top - section.top + box.height / 2, start = $("lanes").getBoundingClientRect().top - section.top - 24;
+      const d = `M${x} 24 V${start} C${x} ${(start + y) / 2 + 10} ${x} ${y} ${end} ${y}`;
+      for (const kind of ["track", "signal"]) {
+        let path = svg.querySelector(`.${kind}[data-stem=${lane.name}]`);
+        if (!path) {
+          path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          path.setAttribute("class", kind);
+          path.setAttribute("pathLength", 1);
+          path.dataset.stem = lane.name;
+          path.style.strokeDashoffset = 1;
+        }
+        path.setAttribute("d", d);
+        if (kind === "signal") {
+          path.style.stroke = `var(--${lane.name})`;
+          path.style.strokeDashoffset = 1 - this.amount;
+          path.style.visibility = this.amount ? "" : "hidden";  // a round cap shows as a dot at 0
+        }
+        paths.push([kind, path]);
+      }
+    }
+    svg.replaceChildren(...paths.sort((a, b) => (a[0] === "signal") - (b[0] === "signal")).map(item => item[1]));
+  },
+};
+
+$("play").addEventListener("click", () => mixer.playing ? (mixer.stop(), mixer.tick()) : mixer.play());
+$("seek").addEventListener("input", () => mixer.seek(Number($("seek").value)));
+$("save-all").addEventListener("click", async () => {
+  for (const lane of mixer.lanes) { save(lane.url, lane.file.name); await pause(400); }
+});
+new ResizeObserver(() => { mixer.wires(); if (mixer.duration) mixer.tick(); }).observe($("split"));
+
+/* ---------- start ---------- */
+
+/** Continue the last song, or start with a new one. */
+async function open() {
+  $("change-key").hidden = !key;
+  fail($("source"), "");
+  if (!session.title) {
+    try { session = JSON.parse(load(localStorage, SESSION)) || {}; } catch { session = {}; }
+  }
+  const current = cancel();
+  if (song) {  // only the key changed
+    openSong(song, false);
+    if (session.jobUrl) follow(current);
+    return;
+  }
+  if (!session.title || !(session.downloadUrl || session.jobUrl)) {
+    show($("source"));
+    return $("url").focus();
+  }
+  let file = null, problem = null;
+  if (session.downloadUrl) {
+    show($("source"));
+    say($("source"), "Opening your last song.");
+    try { file = await getFile(session.downloadUrl, session.filename); } catch (error) {
+      if (error.status === 401) return;
+      problem = error;
+    }
+    if (current !== run) return;
+    say($("source"), "");
+    if (problem && !session.jobUrl) {
+      if (problem.status === 404) newSession();  // the server deleted the file
+      else fail($("source"), `Your last song did not load. ${problem.message}`);
+      return $("url").focus();
+    }
+  }
+  openSong(file, false);
+  if (session.jobUrl) follow(current);
+}
+
+const first = run;
+persist(() => api("/api/v1/models"), () => {
+  show($("source"));
+  say($("source"), "The server does not accept requests now. This page tries again by itself.");
+}).then(open, error => {
+  if (first !== run) return;  // the user already started something
+  say($("source"), "");
+  if (error.status === 401) { if (!key) fail($("key-form"), ""); return; }
+  show($("source"));
+  fail($("source"), error);
+});
+</script>
+</body>
+</html>

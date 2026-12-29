@@ -2,9 +2,9 @@
 
 ## Project paths and deployment context
 
-**UI State**: No web UI currently implemented  
+**UI State**: One web page at `/ui` (`app/ui/index.html`), without a framework or a build step  
 **API Documentation**: Auto-generated via FastAPI at `/docs` (only when `DEBUG=true`), and `openapi.json` in the repository  
-**Client Interface**: REST API only, consumed via HTTP clients  
+**Client Interface**: The web page and HTTP clients use the same REST API  
 
 ## Current Design Philosophy
 
@@ -34,24 +34,16 @@ Most errors use FastAPI's `detail` field:
 ```
 Pipeline failures (download, separation) return the same body shape as a success, with `success: false` and an `error` string. The status code gives the cause (422, 500, 502, 503, 504). The rate limit (429) and the request time limit (504) use `error`. `openapi.json` lists the errors of each route.
 
-## Future UI Considerations
+## Web Page
 
-When a web UI is implemented:
-- **Framework**: Consider React/Vue.js for interactive audio processing
-- **Design Language**: Modern, clean interface focused on audio workflows
-- **Progress Indication**: Real-time processing status and progress bars
-- **File Management**: Upload/download interface with previews
-- **Responsive**: Mobile-friendly design for accessibility
+- **Flow**: one column with three steps: the source, the song, the stems.
+- **Signal path**: one line connects the steps and divides into one line for each stem. The colored part shows the progress of the job.
+- **Color**: each stem has its own color (`--vocals`, `--drums`, `--bass`, `--other`). Other colors are only for errors and the focus outline. The page has a light and a dark theme.
+- **Player**: Web Audio plays all stems from the same sample. A song longer than 12 minutes has one simple player for each stem, because the decoded audio uses much memory.
+- **Key**: the browser keeps the API key until the tab closes, or longer if the user selects "Remember".
 
 ## Documentation Design
 
 - **Interactive API Docs**: FastAPI Swagger UI at `/docs` (only when `DEBUG=true`)
 - **Examples**: Comprehensive curl and Python client examples
 - **Progressive Disclosure**: Basic to advanced usage patterns
-
-## TODO: Web UI Design System
-
-- [ ] Define color palette and typography
-- [ ] Create component library
-- [ ] Design file upload/processing workflows
-- [ ] Audio player integration patterns

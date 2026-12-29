@@ -97,6 +97,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/health` shows status only to callers without a valid key. The Redis password is always hidden.
 
 ### Added
+- A web page at `/ui`: convert a YouTube video or choose a file, download the song, split it into stems, and listen to the stems together with mute and solo. The page asks for an API key when `REQUIRE_API_KEY=true`. It continues a job after a reload.
 - The Swagger UI and `openapi.json` show the options of each parameter: a list for `model`, `output_format` and `audio_format`, and examples for `/youtube-to-mp3`. The checks of the API do not change.
 - In the Swagger UI, `stems` starts empty and not with the word `string`, which the API rejects. The descriptions of the API and of `/youtube-to-mp3` no longer show as code.
 - The repository has `openapi.json`. The OpenAPI schema now lists the error codes, the API key, the audio and text responses, the fields of each JSON response and the `X-Request-ID` header. The Swagger UI has an "Authorize" button. The responses of the API do not change.
