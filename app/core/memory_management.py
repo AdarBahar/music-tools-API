@@ -14,6 +14,7 @@ import logging
 import tempfile
 from pathlib import Path
 from contextlib import asynccontextmanager
+from contextvars import copy_context
 from dataclasses import dataclass
 
 from .config import settings
@@ -199,7 +200,8 @@ class ProcessResourceManager:
                 logger.error(f"Error monitoring process {operation_name}: {e}")
         
         # Start monitoring in background thread
-        monitor_thread = threading.Thread(target=_monitor, daemon=True)
+        # The context has the request ID for the log. A new thread does not copy it.
+        monitor_thread = threading.Thread(target=copy_context().run, args=(_monitor,), daemon=True)
         monitor_thread.start()
 
 

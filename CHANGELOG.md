@@ -97,6 +97,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/health` shows status only to callers without a valid key. The Redis password is always hidden.
 
 ### Added
+- Each response has the header `X-Request-ID`, and each log line of a request shows the same ID in brackets. A client can send its own `X-Request-ID` (letters, digits, `.`, `_` and `-`, up to 64 characters).
 - Comprehensive test suite for filename generation
 - Comprehensive test suite for stems parameter default behavior
 - Detailed documentation for new naming convention
