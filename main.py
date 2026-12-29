@@ -18,6 +18,8 @@ License: MIT
 
 import os
 import logging
+import signal
+import threading
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
@@ -30,6 +32,7 @@ from app.core.config import settings
 from app.core.rate_limit import limiter, limit
 from app.core.cleanup import start_cleanup_scheduler
 from app.core.auth import verify_api_key, has_detail_access, startup_warnings
+from app.core.memory_management import process_manager
 from app.core.metrics import init_metrics
 from app.core.middleware import ObservabilityMiddleware, TimeoutMiddleware
 
@@ -52,6 +55,26 @@ if not security_logger.handlers:
 security_logger.setLevel(logging.INFO)
 security_logger.propagate = False  # the root handler would print each line again
 
+def stop_subprocesses_on_signal() -> None:
+    """Stop Demucs and ffmpeg when the stop signal arrives.
+
+    Uvicorn waits for the open requests before it runs the shutdown code of the
+    application. A separation can take 30 minutes, so that code is too late.
+    """
+    if threading.current_thread() is not threading.main_thread():
+        return  # only the main thread can set a signal handler
+    for signum in (signal.SIGTERM, signal.SIGINT):
+        server_handler = signal.getsignal(signum)
+        if not callable(server_handler):
+            continue  # no server that stops on this signal
+
+        def handler(received, frame, server_handler=server_handler):
+            process_manager.stop_all()
+            server_handler(received, frame)
+
+        signal.signal(signum, handler)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan manager"""
@@ -63,6 +86,9 @@ async def lifespan(app: FastAPI):
     os.makedirs(settings.OUTPUT_DIR, exist_ok=True)
     os.makedirs(settings.TEMP_DIR, exist_ok=True)
     
+    process_manager.stopping = False
+    stop_subprocesses_on_signal()
+
     # Start cleanup scheduler
     start_cleanup_scheduler()
     
@@ -77,6 +103,7 @@ async def lifespan(app: FastAPI):
     
     # Shutdown
     logger.info("Shutting down Music Tools API Service...")
+    process_manager.stop_all()
 
 
 # Create FastAPI app

@@ -17,7 +17,8 @@ from typing import Awaitable, Callable, Dict, Any, List, Optional
 from app.core.config import settings
 from app.core.filenames import truncate_utf8
 from app.core.memory_management import (
-    memory_monitor, operation_limiter, process_manager, efficient_processor, OperationLimitError
+    memory_monitor, operation_limiter, process_manager, efficient_processor, OperationLimitError,
+    ServerStoppingError
 )
 
 logger = logging.getLogger(__name__)
@@ -347,14 +348,7 @@ class StemSeparationService:
                     timeout_seconds = settings.STEM_SEPARATION_TIMEOUT
 
                     def _run_demucs():
-                        process = subprocess.Popen(
-                            cmd,
-                            stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE,
-                            text=True
-                        )
-                        # Monitor process memory usage
-                        process_manager.monitor_process(process, f"demucs_{job_id}")
+                        process = process_manager.start(cmd, f"demucs_{job_id}")
                         try:
                             _stdout, _stderr = process.communicate(timeout=timeout_seconds)
                         except subprocess.TimeoutExpired:
@@ -366,6 +360,8 @@ class StemSeparationService:
                     result_returncode, stderr = await asyncio.to_thread(_run_demucs)
                 
                     if result_returncode != 0:
+                        if process_manager.stopping:
+                            raise ServerStoppingError("The server stops")
                         # Log the details. Do not send server paths to the client.
                         logger.error(f"Demucs failed: {stderr}")
                         return {
@@ -413,6 +409,8 @@ class StemSeparationService:
                 'status_code': 504
             }
         except StemProcessingError:
+            if process_manager.stopping:
+                raise ServerStoppingError("The server stops")
             return {
                 'success': False,
                 'error': "Stem separation failed. The server log has the details."
@@ -578,16 +576,7 @@ class StemSeparationService:
             logger.debug(f"Running FFmpeg conversion: {validated_format} (paths hidden for security)")
             
             def _run_ffmpeg():
-                process = subprocess.Popen(
-                    cmd,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    text=True
-                )
-                
-                # Monitor process memory
-                process_manager.monitor_process(process, "ffmpeg_conversion")
-                
+                process = process_manager.start(cmd, "ffmpeg_conversion")
                 try:
                     stdout, stderr = process.communicate(timeout=300)  # 5 minute timeout
                     return process.returncode, stderr

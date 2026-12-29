@@ -7,12 +7,12 @@ import gc
 import psutil
 import anyio
 import asyncio
+import subprocess
 import threading
 import time
 import logging
 import tempfile
 from pathlib import Path
-from typing import Dict, Any
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
@@ -23,6 +23,10 @@ logger = logging.getLogger(__name__)
 
 class OperationLimitError(RuntimeError):
     """Raised when the server cannot start a new heavy operation now."""
+
+
+class ServerStoppingError(OperationLimitError):
+    """Raised for a job that the shutdown of the server stops."""
 
 
 @dataclass
@@ -141,8 +145,31 @@ class ProcessResourceManager:
     """Manage memory and CPU resources for subprocess operations"""
     
     def __init__(self):
-        self.active_processes: Dict[int, Dict[str, Any]] = {}
-        self.memory_monitor = MemoryMonitor()
+        self.stopping = False
+        self._processes = set()
+        self._lock = threading.RLock()  # a second signal can arrive in stop_all()
+
+    def start(self, cmd: list, operation_name: str) -> subprocess.Popen:
+        """Start a subprocess that stop_all() can stop. The output is text."""
+        with self._lock:
+            if self.stopping:
+                raise ServerStoppingError("The server stops")
+            process = subprocess.Popen(
+                cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+            )
+            self._processes = {p for p in self._processes if p.poll() is None} | {process}
+        self.monitor_process(process, operation_name)
+        return process
+
+    def stop_all(self) -> None:
+        """Stop the running subprocesses and refuse new ones."""
+        with self._lock:
+            self.stopping = True
+            running = [p for p in self._processes if p.poll() is None]
+            for process in running:
+                process.kill()
+        if running:
+            logger.warning(f"Stopped {len(running)} running subprocesses for the shutdown")
     
     def monitor_process(self, process, operation_name: str):
         """Monitor a subprocess for memory usage"""
