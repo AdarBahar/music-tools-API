@@ -215,10 +215,22 @@ let key = load(sessionStorage, KEY) || load(localStorage, KEY) || "";
 let session = {};   // what a reload needs: title, filename, downloadUrl, jobUrl, stems
 let song = null;    // the audio as a File
 let run = 0;        // a new song makes the answers for the old one invalid
+let requests = new AbortController();
+
+/** Stop the work for the current song. Returns the number of the new run. */
+function cancel() {
+  requests.abort();
+  requests = new AbortController();
+  return ++run;
+}
 
 function saveSession(changes) {
-  session = changes ? { ...session, ...changes } : {};
-  store(localStorage, SESSION, changes ? JSON.stringify(session) : null);
+  session = { ...session, ...changes };
+  store(localStorage, SESSION, JSON.stringify(session));
+}
+function newSession(values = {}) {
+  session = {};
+  values.title ? saveSession(values) : store(localStorage, SESSION, null);
 }
 
 class ApiError extends Error {
@@ -226,9 +238,12 @@ class ApiError extends Error {
 }
 
 async function api(path, options = {}) {
+  const used = key;
   let response;
   try {
-    response = await fetch(path, { ...options, headers: { ...options.headers, ...(key && { [CONFIG.keyHeader]: key }) } });
+    response = await fetch(path, {
+      signal: requests.signal, ...options, headers: { ...options.headers, ...(used && { [CONFIG.keyHeader]: used }) },
+    });
   } catch {
     throw new ApiError("The server does not answer. Check that it runs, then try again.", 0);
   }
@@ -236,16 +251,26 @@ async function api(path, options = {}) {
   const body = await response.json().catch(() => ({}));
   const detail = Array.isArray(body.detail) ? body.detail.map(item => item.msg).join(". ") : body.detail;
   if (response.status === 401) {
-    showKeyForm("The server refused this API key. Enter a valid key.");
+    if (used === key) showKeyForm("The server refused this API key. Enter a valid key.");
     throw new ApiError("The API key is not valid.", 401);
   }
   if (response.status === 429) throw new ApiError("Too many requests. Wait a minute, then try again.", 429);
   throw new ApiError(detail || body.error || `The server returned error ${response.status}.`, response.status);
 }
-const getFile = async (path, name) => {
-  const blob = await (await api(path)).blob();
-  return new File([blob], name, { type: blob.type });
-};
+/** Download a file. A limit or a short interruption must not lose a finished job, so try again. */
+async function getFile(path, name) {
+  const current = run;
+  for (const wait of [5, 10, 20, 30, 0]) {
+    try {
+      const blob = await (await api(path)).blob();
+      return new File([blob], name, { type: blob.type });
+    } catch (error) {
+      if (!wait || current !== run || ![0, 429, 503].includes(error.status ?? 0)) throw error;
+      await pause(wait * 1000);
+      if (current !== run) throw error;
+    }
+  }
+}
 
 /* ---------- small helpers ---------- */
 
@@ -287,10 +312,10 @@ function showKeyForm(message) {
   mixer.stop();
   $("player").pause();
   $("change-key").hidden = true;
-  show($("key-form"));
   fail($("key-form"), message);
-  $("key").value = "";
-  $("key").focus();
+  if ($("key-form").hidden) $("key").value = "";
+  show($("key-form"));
+  $("key").select();
 }
 
 $("key-form").addEventListener("submit", async event => {
@@ -309,6 +334,7 @@ $("key-form").addEventListener("submit", async event => {
   open();
 });
 $("change-key").addEventListener("click", () => {
+  cancel();
   store(sessionStorage, KEY, null); store(localStorage, KEY, null);
   key = "";
   showKeyForm("");
@@ -325,7 +351,7 @@ $("file-help").textContent = `or drop it here. ${CONFIG.extensions.map(e => e.sl
 
 $("convert-form").addEventListener("submit", async event => {
   event.preventDefault();
-  const section = $("source"), current = ++run, format = $("audio-format").value;
+  const section = $("source"), current = cancel(), format = $("audio-format").value;
   fail(section, "");
   $("convert").disabled = $("file").disabled = true;
   const stop = count(section, "Converting. This can take a few minutes.");
@@ -336,7 +362,7 @@ $("convert-form").addEventListener("submit", async event => {
     })).json();
     const file = await getFile(result.download_url, result.filename);
     if (current !== run) return;
-    saveSession({ title: result.metadata?.title || result.filename, filename: result.filename, downloadUrl: result.download_url });
+    newSession({ title: result.metadata?.title || result.filename, filename: result.filename, downloadUrl: result.download_url });
     openSong(file);
   } catch (error) {
     if (current === run) fail(section, error);
@@ -355,8 +381,8 @@ function chooseFile(file) {
   if (file.size > CONFIG.maxFileMb * 1024 * 1024) {
     return fail($("source"), `${file.name} is larger than ${CONFIG.maxFileMb} MB. Choose a smaller file or an MP3 version.`);
   }
-  run++;
-  saveSession({ title: file.name.slice(0, file.name.lastIndexOf(".")), filename: file.name });
+  cancel();
+  newSession({ title: file.name.slice(0, file.name.lastIndexOf(".")), filename: file.name });
   openSong(file);
 }
 $("file").addEventListener("change", () => { chooseFile($("file").files[0]); $("file").value = ""; });
@@ -389,8 +415,8 @@ function openSong(file, focus = true) {
   if (focus) $("title").focus();
 }
 $("restart").addEventListener("click", () => {
-  run++;
-  saveSession(null);
+  cancel();
+  newSession();
   song = null;
   mixer.clear();
   $("player").pause();
@@ -419,11 +445,11 @@ function showSplitForm() {
   $("split-form").hidden = !song;
   if (!song) fail($("split"), "To split this song again, choose the file again.");
 }
-$("again").addEventListener("click", () => { run++; saveSession({ jobUrl: null, stems: null }); showSplitForm(); });
+$("again").addEventListener("click", () => { cancel(); saveSession({ jobUrl: null, stems: null }); showSplitForm(); });
 
 $("split-form").addEventListener("submit", async event => {
   event.preventDefault();
-  const section = $("split"), stems = chosenStems(), current = ++run;
+  const section = $("split"), stems = chosenStems(), current = cancel();
   if (!stems.length) return fail(section, "Choose at least one stem.");
   if (song.size > CONFIG.maxFileMb * 1024 * 1024) {
     return fail(section, `This song is larger than ${CONFIG.maxFileMb} MB. Convert it again as MP3 to split it.`);
@@ -433,7 +459,8 @@ $("split-form").addEventListener("submit", async event => {
   const stop = count(section, "Sending the song to the server.");
   try {
     const form = new FormData();
-    form.append("file", song, session.filename);
+    // Browsers name some types differently from the API (audio/x-m4a). The API checks the content of this type.
+    form.append("file", new Blob([song], { type: "application/octet-stream" }), session.filename);
     form.append("model", $("model").value);
     form.append("output_format", $("stem-format").value);
     form.append("stems", stems.join(","));
@@ -457,7 +484,7 @@ async function follow(current) {
   fail(section, "");
   $("split-title").textContent = "Splitting";
   mixer.expect(session.stems);
-  for (;;) {
+  for (let polls = 0; ; polls++) {
     let job;
     try {
       job = await (await api(session.jobUrl)).json();
@@ -491,7 +518,7 @@ async function follow(current) {
         $("split-title").textContent = "Stems";
         fail(section, error.status === 404
           ? `The server deleted these stems. It keeps files for about ${CONFIG.retentionHours} hours.`
-          : `The stems are ready, but did not load. ${error.message}`);
+          : "The stems are ready, but did not load. Wait a minute, then reload this page.");
         $("stem-actions").hidden = false;
         $("save-all").hidden = true;
       }
@@ -505,7 +532,7 @@ async function follow(current) {
     mixer.progress(job.progress);
     say(section, job.status === "queued" ? "Waiting for an earlier job to end."
       : job.progress > 0 ? `${Math.round(job.progress * 100)}% done` : "Starting the model.");
-    await pause(3000);
+    await pause(polls < 6 ? 5000 : 10000);  // Nginx permits 10 requests each minute, with a small reserve
     if (current !== run) return;
   }
 }
@@ -669,7 +696,7 @@ const mixer = {
     const playing = this.playing;
     this.stop();
     this.offset = Math.min(Math.max(0, seconds), this.duration);
-    playing ? this.play() : this.tick();
+    playing && this.offset < this.duration - .05 ? this.play() : this.tick();
   },
 
   tick() {
@@ -744,22 +771,35 @@ new ResizeObserver(() => { mixer.wires(); if (mixer.duration) mixer.tick(); }).o
 /** Continue the last song, or start with a new one. */
 async function open() {
   $("change-key").hidden = !key;
-  try { session = JSON.parse(load(localStorage, SESSION)) || {}; } catch { session = {}; }
+  fail($("source"), "");
+  if (!session.title) {
+    try { session = JSON.parse(load(localStorage, SESSION)) || {}; } catch { session = {}; }
+  }
+  const current = cancel();
+  if (song) {  // only the key changed
+    openSong(song, false);
+    if (session.jobUrl) follow(current);
+    return;
+  }
   if (!session.title || !(session.downloadUrl || session.jobUrl)) {
     show($("source"));
     return $("url").focus();
   }
-  const current = ++run;
-  let file = null;
+  let file = null, problem = null;
   if (session.downloadUrl) {
     show($("source"));
     say($("source"), "Opening your last song.");
     try { file = await getFile(session.downloadUrl, session.filename); } catch (error) {
       if (error.status === 401) return;
+      problem = error;
     }
-    say($("source"), "");
     if (current !== run) return;
-    if (!file && !session.jobUrl) { saveSession(null); return $("url").focus(); }
+    say($("source"), "");
+    if (problem && !session.jobUrl) {
+      if (problem.status === 404) newSession();  // the server deleted the file
+      else fail($("source"), `Your last song did not load. ${problem.message}`);
+      return $("url").focus();
+    }
   }
   openSong(file, false);
   if (session.jobUrl) follow(current);

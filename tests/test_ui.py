@@ -2,10 +2,14 @@
 
 import json
 import re
+from pathlib import Path
 
 import main
-from app.api.routes import ui
+from app.api.routes import stems, ui
 from app.core.config import settings
+from app.core.jobs import QueueFullError
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def _settings(page: str) -> dict:
@@ -56,3 +60,24 @@ def test_the_page_calls_only_routes_that_exist(client):
     assert paths == {"/api/v1/models", "/api/v1/youtube-to-mp3", "/api/v1/jobs/separate-stems"}
     assert paths <= set(main.app.openapi()["paths"])
     assert client.get("/").json()["endpoints"]["web_page"] == "/ui"
+
+
+def test_the_api_accepts_a_local_file_from_the_page(client, auth, monkeypatch):
+    # Chrome names an M4A file audio/x-m4a, and the API refuses that name. The page sends a neutral type.
+    assert 'new Blob([song], { type: "application/octet-stream" })' in client.get("/ui").text
+    m4a = b"\x00\x00\x00\x20ftypM4A " + bytes(5000)
+    monkeypatch.setattr(stems.job_queue, "add", _refuse)
+    answer = client.post("/api/v1/jobs/separate-stems", headers=auth,
+                         files={"file": ("song.m4a", m4a, "application/octet-stream")})
+    assert answer.status_code == 503, answer.text  # the file passed the checks and reached the queue
+
+
+async def _refuse(run, on_end):
+    on_end()
+    raise QueueFullError()
+
+
+def test_the_page_polls_slower_than_the_nginx_limit(client):
+    rate = int(re.search(r"zone=api:\S+ rate=(\d+)r/m", (ROOT / "nginx.conf").read_text()).group(1))
+    seconds = int(re.search(r"polls < 6 \? 5000 : (\d+)000", client.get("/ui").text).group(1))
+    assert 60 / seconds < rate

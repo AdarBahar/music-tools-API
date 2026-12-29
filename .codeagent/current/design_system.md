@@ -38,7 +38,7 @@ Pipeline failures (download, separation) return the same body shape as a success
 
 - **Flow**: one column with three steps: the source, the song, the stems.
 - **Signal path**: one line connects the steps and divides into one line for each stem. The colored part shows the progress of the job.
-- **Color**: only the stems have a color (`--vocals`, `--drums`, `--bass`, `--other`). The page has a light and a dark theme.
+- **Color**: each stem has its own color (`--vocals`, `--drums`, `--bass`, `--other`). Other colors are only for errors and the focus outline. The page has a light and a dark theme.
 - **Player**: Web Audio plays all stems from the same sample. A song longer than 12 minutes has one simple player for each stem, because the decoded audio uses much memory.
 - **Key**: the browser keeps the API key until the tab closes, or longer if the user selects "Remember".
 
