@@ -63,3 +63,9 @@ def test_the_archive_has_no_env_file(tmp_path):
     names = zipfile.ZipFile(archive).namelist()
     assert {"main.py", "uv.lock", ".python-version"} <= set(names)
     assert ".env" not in names
+
+
+def test_local_files_do_not_go_into_the_image():
+    """An old environment such as .venv.old added 1.2 GB to the image."""
+    ignored = (ROOT / ".dockerignore").read_text().splitlines()
+    assert {".env", ".venv*/", "ssl/", "docker-compose*.yml"} <= set(ignored)
