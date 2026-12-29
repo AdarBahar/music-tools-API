@@ -90,6 +90,8 @@ class Settings(BaseSettings):
     # Optional comma-separated allowlist (server-only override).
     # Example: "htdemucs,mdx_extra_q" to disable heavier models.
     DEMUCS_MODELS_ALLOWLIST: str = ""
+    # How long the Demucs process keeps the model in memory after a job.
+    DEMUCS_IDLE_SECONDS: int = Field(default=300, ge=0)
     DEFAULT_STEM_FORMAT: str = "mp3"
     STEM_MP3_BITRATE_KBPS: int = 192  # One of the MP3 bit rates in _MP3_BITRATES
     SUPPORTED_STEM_FORMATS: list = ["wav", "mp3", "flac"]

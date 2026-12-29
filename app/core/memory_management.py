@@ -150,13 +150,13 @@ class ProcessResourceManager:
         self._processes = set()
         self._lock = threading.RLock()  # a second signal can arrive in stop_all()
 
-    def start(self, cmd: list, operation_name: str) -> subprocess.Popen:
+    def start(self, cmd: list, operation_name: str, **options) -> subprocess.Popen:
         """Start a subprocess that stop_all() can stop. The output is text."""
         with self._lock:
             if self.stopping:
                 raise ServerStoppingError("The server stops")
             process = subprocess.Popen(
-                cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+                cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **options
             )
             self._processes = {p for p in self._processes if p.poll() is None} | {process}
         self.monitor_process(process, operation_name)
@@ -185,7 +185,7 @@ class ProcessResourceManager:
                         max_memory = max(max_memory, memory_mb)
                         
                         if memory_mb > settings.PROCESS_MEMORY_LIMIT_MB:
-                            logger.error(f"Process {operation_name} exceeded memory limit: {memory_mb}MB")
+                            logger.error(f"Process {operation_name} (PID {process.pid}) exceeded memory limit: {memory_mb}MB")
                             process.terminate()
                             break
                         
@@ -194,7 +194,7 @@ class ProcessResourceManager:
                     except (psutil.NoSuchProcess, psutil.AccessDenied):
                         break
                 
-                logger.info(f"Process {operation_name} completed. Peak memory usage: {max_memory:.1f}MB")
+                logger.info(f"Process {operation_name} (PID {process.pid}) completed. Peak memory usage: {max_memory:.1f}MB")
                 
             except Exception as e:
                 logger.error(f"Error monitoring process {operation_name}: {e}")

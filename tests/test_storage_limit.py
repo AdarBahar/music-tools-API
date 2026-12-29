@@ -109,7 +109,7 @@ def test_a_new_result_starts_the_check(client, auth, store, monkeypatch):
     from app.services import stem_service
     from test_stems import WAV, FakeDemucs
     FakeDemucs.fail = False
-    monkeypatch.setattr(stem_service.subprocess, "Popen", FakeDemucs)
+    monkeypatch.setattr(stem_service, "demucs_workers", FakeDemucs())
     old = [store(500) for _ in range(4)]
     r = client.post("/api/v1/separate-stems", headers=auth, files={"file": ("a.wav", WAV, "audio/wav")},
                     data={"output_format": "wav"})
