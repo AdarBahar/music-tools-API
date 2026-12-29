@@ -1,18 +1,49 @@
-"""The web page at /ui. It uses the API routes in the browser, with the API key of the user."""
+"""The web page at /ui and the stem player at /player/.
+
+The page uses the API routes in the browser, with the API key of the user."""
 
 import json
 import secrets
 from pathlib import Path
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
 from app.core.rate_limit import limit
 from app.services.stem_service import DEMUCS_STEMS
 
 router = APIRouter()
-_PAGE = (Path(__file__).resolve().parents[2] / "ui" / "index.html").read_text(encoding="utf-8")
+_FOLDER = Path(__file__).resolve().parents[2] / "ui"
+_PAGE = (_FOLDER / "index.html").read_text(encoding="utf-8")
+# The Docker build puts sync-stem-player here. Without it, the page shows one simple player for each stem.
+PLAYER = _FOLDER / "player"
+
+
+class PlayerFiles(StaticFiles):
+    """The files of the stem player. They have no secret and need no key."""
+
+    async def get_response(self, path: str, scope):
+        response = await super().get_response(path, scope)
+        response.headers.update({
+            # Only the files of the player: this also stops its analytics script.
+            "Content-Security-Policy": (
+                "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+                "media-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+            ),
+            # The sandbox of /ui gives the player the origin "null", and a module script needs CORS.
+            "Access-Control-Allow-Origin": "*",
+            "Referrer-Policy": "no-referrer",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-cache",
+        })
+        return response
+
+
+def mount_player(app: FastAPI) -> None:
+    if (PLAYER / "index.html").is_file():
+        app.mount("/player", PlayerFiles(directory=PLAYER, html=True), name="player")
 
 
 def _page_settings() -> str:
@@ -29,6 +60,7 @@ def _page_settings() -> str:
         "stemFormat": settings.DEFAULT_STEM_FORMAT,
         "stems": list(DEMUCS_STEMS),
         "retentionHours": settings.FILE_RETENTION_HOURS,
+        "player": (PLAYER / "index.html").is_file(),
     }
     return json.dumps(values).replace("<", "\\u003c")  # "</script>" must not end the element
 
@@ -43,7 +75,7 @@ async def web_page(request: Request) -> HTMLResponse:
         # The page has the API key, so it runs only its own script and calls only this server.
         "Content-Security-Policy": (
             f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; img-src data:; "
-            "connect-src 'self' blob:; media-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+            "connect-src 'self' blob:; media-src blob:; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
         ),
         "Referrer-Policy": "no-referrer",
         "X-Content-Type-Options": "nosniff",

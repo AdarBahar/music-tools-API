@@ -64,6 +64,7 @@ jobs:
         run: |
           docker run --rm music-tools-api:ci python -c "import main, demucs.separate, diffq, torchcodec"
           docker run --rm music-tools-api:ci deno --version
+          docker run --rm music-tools-api:ci python -c "import main; assert main.app.url_path_for('player', path='/')"
 
   nginx:
     runs-on: ubuntu-latest

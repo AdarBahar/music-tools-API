@@ -25,6 +25,15 @@ ARG TORCH_VARIANT=cpu
 RUN uv sync --frozen --no-install-project --extra audio --extra "$TORCH_VARIANT"
 
 
+# Build stage: the stem player of the web page, from a fixed commit
+FROM node:22-alpine AS player
+
+ARG STEM_PLAYER_COMMIT=3231d4f3da3e6572ec2349b3be5b748a845b0825
+ADD https://github.com/AdarBahar/sync-stem-player.git#${STEM_PLAYER_COMMIT} /src
+WORKDIR /src
+RUN npm ci --no-audit --no-fund && npm run build
+
+
 FROM python:3.12-slim
 
 WORKDIR /app
@@ -42,6 +51,7 @@ ENV PATH="/opt/venv/bin:$PATH"
 
 # Copy application code
 COPY . .
+COPY --from=player /src/dist ./app/ui/player
 
 # The directories that the service writes to. A new named volume gets the same owner.
 RUN mkdir -p uploads outputs temp logs /home/app/.cache && \

@@ -81,10 +81,7 @@ input[type=checkbox] { width: 1.15rem; height: 1.15rem; margin: 0; accent-color:
 .status { margin: 1rem 0; }
 audio { width: 100%; display: block; }
 
-.transport { display: flex; align-items: center; gap: 1rem; margin-bottom: .75rem; }
-.transport button { min-width: 5.5rem; }
-#seek { flex: 1; min-width: 4rem; accent-color: var(--ink); height: 2.75rem; }
-#time { font-variant-numeric: tabular-nums; }
+#stem-player iframe { display: block; width: 100%; height: 14rem; border: 0; border-radius: 4px; margin-bottom: 1rem; }
 .lane {
   --stem: var(--soft);
   display: grid; grid-template-columns: 4.75rem auto minmax(0, 1fr) auto; gap: .75rem; align-items: center;
@@ -96,11 +93,7 @@ audio { width: 100%; display: block; }
 .lane[data-stem=bass] { --stem: var(--bass); }
 .lane[data-stem=other] { --stem: var(--other); }
 .lane strong { color: var(--stem); font-weight: 600; }
-.lane .switches { display: flex; gap: .375rem; }
-.lane .switches button { min-height: 2.5rem; padding: 0 .7rem; border-color: var(--line); }
-.lane .switches button[aria-pressed=true] { background: var(--stem); border-color: var(--stem); color: var(--desk); }
-.lane canvas { width: 100%; height: 3.25rem; display: block; cursor: pointer; }
-.lane.silent canvas, .lane.silent strong { opacity: .35; }
+.lane.file { min-height: 3.75rem; }
 .lane.pending { grid-template-columns: 1fr; }
 @media (max-width: 40rem) {
   .step { padding-left: 2.5rem; }
@@ -109,7 +102,7 @@ audio { width: 100%; display: block; }
   .lane { grid-template-columns: 1fr auto auto; gap: .5rem; padding: .75rem 0; }
   .lane .button { padding: 0 .8rem; }
   .lane.pending { grid-template-columns: 1fr; }
-  .lane canvas, .lane audio { grid-column: 1 / -1; grid-row: 2; }
+  .lane audio { grid-column: 1 / -1; grid-row: 2; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -177,11 +170,7 @@ audio { width: 100%; display: block; }
       <p class="soft">A full song takes several minutes. After the upload, you can close this page and come back to it.</p>
     </form>
     <p class="status" role="status"></p>
-    <div class="transport" id="transport" hidden>
-      <button class="main" id="play" type="button">Play</button>
-      <input id="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Position">
-      <span id="time">0:00</span>
-    </div>
+    <div id="stem-player"></div>
     <div id="lanes"></div>
     <div class="actions" id="stem-actions" hidden>
       <button id="save-all" type="button">Download all stems</button>
@@ -201,7 +190,7 @@ const MODELS = {
   mdx_extra: "MDX extra", mdx_extra_q: "MDX extra, small",
 };
 const FIXED_QUALITY = ["wav", "flac", "opus"];
-const LONG_SONG = 12 * 60;  // seconds. The mixer keeps the decoded audio in memory.
+const LONG_SONG = 12 * 60;  // seconds. The stem player keeps the decoded audio in memory.
 const KEY = "music-tools-key", SESSION = "music-tools-session";
 
 /* ---------- storage and requests ---------- */
@@ -319,9 +308,9 @@ function count(section, text) {
 /* ---------- key ---------- */
 
 function showKeyForm(message) {
-  mixer.stop();
+  tracks.pause();
+  tracks.closePlayer();  // open() loads it again
   $("player").pause();
-  for (const audio of $("lanes").querySelectorAll("audio")) audio.pause();  // the stems of a long song
   $("change-key").hidden = true;
   fail($("key-form"), message);
   if ($("key-form").hidden) $("key").value = "";
@@ -429,13 +418,13 @@ $("restart").addEventListener("click", () => {
   cancel();
   newSession();
   song = null;
-  mixer.clear();
+  tracks.clear();
   $("player").pause();
   show($("source"));
   $("url").value = "";
   $("url").focus();
 });
-$("player").addEventListener("play", () => mixer.stop());
+$("player").addEventListener("play", () => tracks.pause());
 
 /* ---------- step 3: the stems ---------- */
 
@@ -450,7 +439,7 @@ fill($("stem-format"), CONFIG.stemFormats, CONFIG.stemFormat);
 const chosenStems = () => [...$("stems").querySelectorAll("input:checked")].map(box => box.value);
 
 function showSplitForm() {
-  mixer.clear();
+  tracks.clear();
   say($("split"), ""); fail($("split"), "");
   $("split-title").textContent = "Split into stems";
   $("split-form").hidden = !song;
@@ -488,13 +477,13 @@ $("split-form").addEventListener("submit", async event => {
   }
 });
 
-/** Read the state of the job until it ends, then open the mixer. */
+/** Read the state of the job until it ends, then show the stems. */
 async function follow(current) {
   const section = $("split");
   $("split-form").hidden = true;
   fail(section, "");
   $("split-title").textContent = "Splitting";
-  mixer.expect(session.stems);
+  tracks.expect(session.stems);
   for (let polls = 0; ; polls++) {
     let job;
     try {
@@ -518,7 +507,7 @@ async function follow(current) {
       say(section, "Loading the stems.");
       const files = Object.entries(job.result.stems).filter(([, path]) => path);
       try {
-        await mixer.open(files, current);
+        await tracks.open(files, current);
         if (current !== run) return;
         say(section, "");
         $("split-title").textContent = "Stems";
@@ -541,7 +530,7 @@ async function follow(current) {
       const reason = job.error || "The split failed. Try again.";
       return fail(section, song ? reason : `${reason} To split this song again, choose the file again.`);
     }
-    mixer.progress(job.progress);
+    tracks.progress(job.progress);
     say(section, job.status === "queued" ? "Waiting for an earlier job to end."
       : job.progress > 0 ? `${Math.round(job.progress * 100)}% done` : "Starting the model.");
     await pause(polls < 6 ? 5000 : 10000);  // Nginx permits 10 requests each minute, with a small reserve
@@ -549,17 +538,17 @@ async function follow(current) {
   }
 }
 
-/* ---------- the mixer ---------- */
+/* ---------- the stems and their player ---------- */
 
-const mixer = {
-  lanes: [], context: null, sources: [], startedAt: 0, offset: 0, playing: false, duration: 0, amount: 0, frame: 0,
+const tracks = {
+  lanes: [], amount: 0, frame: null, loads: 0, answer: null,
 
   clear() {
-    this.stop();
+    this.closePlayer();
     for (const lane of this.lanes) if (lane.url) URL.revokeObjectURL(lane.url);
-    this.lanes = []; this.offset = 0; this.amount = 0; this.duration = 0;
+    this.lanes = []; this.amount = 0;
     $("lanes").replaceChildren();
-    $("transport").hidden = $("stem-actions").hidden = true;
+    $("stem-actions").hidden = true;
     $("save-all").hidden = false;
     this.wires();
   },
@@ -589,27 +578,9 @@ const mixer = {
     this.lanes = this.lanes.filter(lane => loaded[lane.name]);
     for (const lane of this.lanes) { lane.file = loaded[lane.name]; lane.url = URL.createObjectURL(lane.file); }
     const length = await this.length(this.lanes[0].url);
-    let mix = length < LONG_SONG;
-    if (mix) {
-      try {
-        this.context ??= new AudioContext();
-        for (const lane of this.lanes) {
-          lane.buffer = await this.context.decodeAudioData(await lane.file.arrayBuffer());
-          if (current !== run) return;
-        }
-      } catch {
-        mix = false;  // the browser cannot decode the format, or has too little memory
-        for (const lane of this.lanes) lane.buffer = null;
-      }
-    }
-    for (const lane of this.lanes) mix ? this.build(lane) : this.buildPlayer(lane);
-    if (mix) {
-      this.duration = Math.max(...this.lanes.map(lane => lane.buffer.duration));
-      $("seek").max = this.duration;
-      $("transport").hidden = false;
-      this.levels();
-      this.tick();
-    }
+    const together = CONFIG.player && length < LONG_SONG && await this.openPlayer();
+    if (current !== run) return;
+    for (const lane of this.lanes) this.build(lane, !together);
     $("stem-actions").hidden = false;
     this.progress(1);
   },
@@ -627,117 +598,70 @@ const mixer = {
     });
   },
 
-  build(lane) {
-    const make = (text, field) => {
-      const button = Object.assign(document.createElement("button"), { type: "button", textContent: text, ariaPressed: "false" });
-      button.setAttribute("aria-label", `${text} ${lane.name}`);
-      button.addEventListener("click", () => {
-        lane[field] = !lane[field];
-        button.ariaPressed = String(lane[field]);
-        this.levels();
-      });
-      return button;
-    };
-    const switches = document.createElement("div");
-    switches.className = "switches";
-    switches.append(make("Mute", "muted"), make("Solo", "solo"));
-    lane.canvas = document.createElement("canvas");
-    lane.canvas.addEventListener("click", event => this.seek(event.offsetX / lane.canvas.clientWidth * this.duration));
-    lane.gain = this.context.createGain();
-    lane.gain.connect(this.context.destination);
+  /** A lane has a download link, and its own player if the stem player is not there. */
+  build(lane, ownPlayer) {
+    const audio = ownPlayer
+      ? Object.assign(document.createElement("audio"), { controls: true, src: lane.url }) : document.createElement("span");
     lane.element.classList.remove("pending");
-    lane.element.append(switches, lane.canvas, this.saveLink(lane));
-    this.measure(lane);
-  },
-
-  buildPlayer(lane) {
-    lane.element.classList.remove("pending");
-    const audio = Object.assign(document.createElement("audio"), { controls: true, src: lane.url });
+    lane.element.classList.toggle("file", !ownPlayer);
     lane.element.append(document.createElement("span"), audio, this.saveLink(lane));
   },
 
-  measure(lane) {
-    const data = lane.buffer.getChannelData(0), bars = 400, size = Math.max(1, Math.floor(data.length / bars));
-    lane.peaks = Array.from({ length: bars }, (_, bar) => {
-      let peak = 0;
-      for (let i = bar * size, end = i + size; i < end; i += 8) peak = Math.max(peak, Math.abs(data[i] || 0));
-      return peak;
+  /**
+   * Show the stem player (github.com/AdarBahar/sync-stem-player) and give it the files.
+   * The sandbox gives it an origin of its own, so it cannot read the API key of this page.
+   * Returns false if it does not load all the stems.
+   */
+  async openPlayer() {
+    this.closePlayer();
+    const frame = document.createElement("iframe");
+    frame.title = "Stem player";
+    frame.sandbox = "allow-scripts";
+    frame.src = "/player/?embed";
+    this.frame = frame;
+    this.loads++;
+    const count = await new Promise(done => {
+      this.answer = done;
+      setTimeout(done, 60000, 0);
+      requests.signal.addEventListener("abort", () => done(0), { once: true });
+      $("stem-player").replaceChildren(frame);
     });
+    if (this.frame !== frame) return false;
+    if (count !== this.lanes.length) this.closePlayer();
+    return this.frame === frame;
   },
 
-  levels() {
-    const solo = this.lanes.some(lane => lane.solo);
-    for (const lane of this.lanes) {
-      const on = solo ? lane.solo : !lane.muted;
-      lane.gain.gain.setTargetAtTime(on ? 1 : 0, this.context.currentTime, .01);
-      lane.element.classList.toggle("silent", !on);
+  closePlayer() {
+    this.frame = null;
+    $("stem-player").replaceChildren();
+  },
+
+  tell(message) {
+    // The sandbox has no origin to name here. Only the page of the frame gets the message.
+    this.frame?.contentWindow?.postMessage(message, "*");
+  },
+
+  hear({ source, data }) {
+    if (!this.frame || source !== this.frame.contentWindow) return;
+    if (data.type === "stem-player:ready") {
+      const stems = this.lanes.map(({ name, file }) => ({
+        instrument: name,
+        file: new File([file], capital(name) + file.name.slice(file.name.lastIndexOf(".")), { type: file.type }),
+      }));
+      this.tell({ type: "stem-player:load", id: this.loads, stems });
+    }
+    if (data.type === "stem-player:loaded") this.answer(data.count);
+    if (data.type === "stem-player:error") this.answer(0);
+    if (data.type === "stem-player:state" && data.playing) $("player").pause();
+    if (data.type === "stem-player:size" && data.height > 0) {
+      this.frame.style.height = `${Math.min(data.height, 2000)}px`;
+      this.wires();
     }
   },
 
-  position() { return this.playing ? Math.max(0, this.context.currentTime - this.startedAt) : this.offset; },
-
-  async play() {
-    $("player").pause();
-    await this.context.resume();
-    if (this.playing) return;
-    if (this.offset >= this.duration - .05) this.offset = 0;
-    const when = this.context.currentTime + .05;  // all stems start at the same sample
-    this.sources = this.lanes.map(lane => {
-      const source = this.context.createBufferSource();
-      source.buffer = lane.buffer;
-      source.connect(lane.gain);
-      source.start(when, Math.min(this.offset, lane.buffer.duration));
-      return source;
-    });
-    this.startedAt = when - this.offset;
-    this.playing = true;
-    $("play").textContent = "Pause";
-    this.tick();
-  },
-
-  stop() {
-    if (!this.playing) return;
-    this.offset = Math.min(this.position(), this.duration);
-    this.playing = false;
-    cancelAnimationFrame(this.frame);
-    for (const source of this.sources) source.stop();
-    this.sources = [];
-    $("play").textContent = "Play";
-  },
-
-  seek(seconds) {
-    const playing = this.playing;
-    this.stop();
-    this.offset = Math.min(Math.max(0, seconds), this.duration);
-    playing && this.offset < this.duration - .05 ? this.play() : this.tick();
-  },
-
-  tick() {
-    const now = Math.min(this.position(), this.duration);
-    $("seek").value = now;
-    $("seek").setAttribute("aria-valuetext", `${clock(now)} of ${clock(this.duration)}`);
-    $("time").textContent = `${clock(now)} / ${clock(this.duration)}`;
-    for (const lane of this.lanes) this.draw(lane, now / this.duration);
-    if (!this.playing) return;
-    if (now >= this.duration) { this.stop(); this.offset = 0; return this.tick(); }
-    cancelAnimationFrame(this.frame);  // a seek or a resize also calls tick()
-    this.frame = requestAnimationFrame(() => { if (this.playing) this.tick(); });
-  },
-
-  draw(lane, played) {
-    const canvas = lane.canvas, scale = devicePixelRatio || 1;
-    if (!canvas) return;
-    const width = Math.round(canvas.clientWidth * scale), height = Math.round(canvas.clientHeight * scale);
-    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
-    const pen = canvas.getContext("2d"), bars = Math.max(1, Math.floor(width / (4 * scale)));
-    pen.clearRect(0, 0, width, height);
-    pen.fillStyle = getComputedStyle(lane.element).getPropertyValue("--stem");
-    for (let bar = 0; bar < bars; bar++) {
-      const peak = lane.peaks[Math.floor(bar / bars * lane.peaks.length)];
-      const size = Math.max(2 * scale, peak * height);
-      pen.globalAlpha = bar / bars < played ? 1 : .4;
-      pen.fillRect(bar * 4 * scale, (height - size) / 2, 3 * scale, size);
-    }
+  pause() {
+    this.tell({ type: "stem-player:pause" });
+    for (const audio of $("lanes").querySelectorAll("audio")) audio.pause();
   },
 
   /** One line for each lane. The coloured part shows the progress of the job. */
@@ -773,17 +697,16 @@ const mixer = {
   },
 };
 
-$("play").addEventListener("click", () => mixer.playing ? (mixer.stop(), mixer.tick()) : mixer.play());
-$("seek").addEventListener("input", () => mixer.seek(Number($("seek").value)));
+addEventListener("message", event => tracks.hear(event));
 $("save-all").addEventListener("click", async () => {
   const current = run;
-  for (const lane of mixer.lanes) {
+  for (const lane of tracks.lanes) {
     save(lane.url, lane.file.name);
     await pause(400);
     if (current !== run) return;
   }
 });
-new ResizeObserver(() => { mixer.wires(); if (mixer.duration) mixer.tick(); }).observe($("split"));
+new ResizeObserver(() => tracks.wires()).observe($("split"));
 
 /* ---------- start ---------- */
 
