@@ -263,7 +263,7 @@ The model descriptions come from the upstream Demucs project, at https://github.
 | Format | Description |
 |--------|-------------|
 | `wav` | Uncompressed. The largest files. |
-| `mp3` | Encoded at a fixed 192 kbps (constant bitrate). |
+| `mp3` | Constant bit rate of `STEM_MP3_BITRATE_KBPS` (192 kbit/s by default). |
 | `flac` | Lossless compression. |
 
 **Stem names:** `vocals`, `drums`, `bass`, and `other`. Each request returns the stems that you request. The other stems are `null` in the response.
@@ -493,6 +493,7 @@ The file `.env.example` lists all settings with comments. These settings are the
 | `DEFAULT_AUDIO_FORMAT` | `mp3` | Default `audio_format` |
 | `DEFAULT_DEMUCS_MODEL` | `htdemucs` | Default `model` |
 | `DEFAULT_STEM_FORMAT` | `mp3` | Default `output_format` |
+| `STEM_MP3_BITRATE_KBPS` | `192` | Bit rate of MP3 stems, from 32 to 320 |
 | `REDIS_URL` | `redis://localhost:6379/0` | Redis connection (rate limit storage) |
 | `REQUIRE_API_KEY` | `false` | Turns on API key checks |
 | `VALID_API_KEYS` | (empty) | Comma-separated list of valid keys |

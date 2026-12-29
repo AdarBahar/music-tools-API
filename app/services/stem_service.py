@@ -563,7 +563,7 @@ class StemSeparationService:
             
             # Add format-specific options (whitelist approach)
             if validated_format == "mp3":
-                cmd.extend(["-codec:a", "libmp3lame", "-b:a", "192k"])
+                cmd.extend(["-codec:a", "libmp3lame", "-b:a", f"{settings.STEM_MP3_BITRATE_KBPS}k"])
             elif validated_format == "flac":
                 cmd.extend(["-codec:a", "flac"])
             else:
