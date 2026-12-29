@@ -50,9 +50,13 @@ class _Worker:
         try:
             self.process.stdin.write(json.dumps(job) + "\n")
             self.process.stdin.flush()
-        except (BrokenPipeError, OSError):
+        except OSError:
             return False
-        return self._events.get()["event"] == "started"
+        event = self._events.get()
+        if event["event"] != "started":
+            self._events.put(event)  # wait() makes the error from it
+            return False
+        return True
 
     def wait(self, timeout: float, on_progress: Optional[Callable[[float], None]]) -> None:
         deadline = time.monotonic() + timeout
@@ -112,7 +116,7 @@ class DemucsWorkers:
         if worker is None or not worker.send(job):
             worker = _Worker()
             if not worker.send(job):
-                worker.wait(1, None)  # raises the error with the text of stderr
+                worker.wait(10, None)  # raises the error with the text of stderr
         try:
             worker.wait(timeout, on_progress)
         finally:

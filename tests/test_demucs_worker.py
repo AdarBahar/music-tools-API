@@ -1,6 +1,7 @@
 """The real worker process with a small "demucs" package."""
 
 import subprocess
+import sys
 import time
 
 import psutil
@@ -155,3 +156,12 @@ def test_progress_with_a_bag_of_models():
     info = {"segment_offset": 50, "audio_length": 100, "model_idx_in_bag": 1, "models": 4}
     assert progress_of(info) == 0.375
     assert progress_of({**info, "segment_offset": 500}) == 0.5
+
+
+def test_a_process_that_cannot_start_gives_the_reason(run, tmp_path, monkeypatch):
+    python = tmp_path / "python"
+    python.write_text("#!/bin/sh\necho no python >&2\nexit 3\n")
+    python.chmod(0o755)
+    monkeypatch.setattr(sys, "executable", str(python))
+    with pytest.raises(DemucsError, match="(?s)code 3.*no python"):
+        run()
