@@ -12,23 +12,25 @@ class YouTubeToMP3Request(BaseModel):
     
     url: HttpUrl = Field(
         ...,
-        description="YouTube video URL (supports youtube.com, youtu.be, music.youtube.com)",
+        description="Link to one YouTube video: youtube.com, youtu.be or music.youtube.com. Not a playlist or a channel.",
         json_schema_extra={"example": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
     )
     audio_quality: int = Field(
         default=settings.DEFAULT_AUDIO_QUALITY,
         ge=0, le=10,
-        description="Audio quality scale: 0=best quality (~320kbps), 5=balanced (~160kbps), 10=smallest files (~64kbps)",
+        description="A number from 0 (best quality, largest file) to 10 (lowest quality, smallest file). "
+                    "It has an effect for mp3, m4a and aac. It has no effect for wav, flac and opus.",
         json_schema_extra={"example": 0}
     )
     audio_format: str = Field(
         default=settings.DEFAULT_AUDIO_FORMAT,
-        description="Output audio format: mp3, m4a, wav, flac, aac, opus",
-        json_schema_extra={"example": "mp3"}
+        description="Format of the audio file. wav and flac are lossless and give large files.",
+        # Only for the schema. The validator below makes the check.
+        json_schema_extra={"example": "mp3", "enum": settings.SUPPORTED_AUDIO_FORMATS}
     )
     extract_metadata: bool = Field(
         default=True,
-        description="Extract video metadata (title, duration, thumbnail, etc.)",
+        description="true: the response has the title, duration, thumbnail and other data of the video. false: metadata is null.",
         json_schema_extra={"example": True}
     )
     

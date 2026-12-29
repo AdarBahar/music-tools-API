@@ -7,7 +7,7 @@ import re
 import time
 from typing import Optional, Union
 from urllib.parse import parse_qs, urlparse
-from fastapi import APIRouter, HTTPException, Depends, Request
+from fastapi import APIRouter, Body, HTTPException, Depends, Query, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
@@ -56,6 +56,35 @@ _CONVERSION_ERRORS = errors(400, 401, 413, 429, 500) | {
     502: {"model": YouTubeToMP3Response, "description": "The download from YouTube failed"},
     504: {"model": Union[RequestTimeoutError, YouTubeToMP3Response],
           "description": "The download took too long"},
+}
+
+# No indentation: Markdown shows indented lines as code.
+_DESCRIPTION = f"""\
+Download the audio of a YouTube video and convert it. Requires authentication when enabled.
+
+| Field | Options | Default |
+|---|---|---|
+| `url` | A link to one video: `youtube.com`, `youtu.be` or `music.youtube.com` | required |
+| `audio_quality` | `0` (best quality, largest file) to `10` (lowest quality, smallest file). \
+No effect for `wav`, `flac` and `opus` | `{settings.DEFAULT_AUDIO_QUALITY}` |
+| `audio_format` | {", ".join(f"`{name}`" for name in settings.SUPPORTED_AUDIO_FORMATS)} \
+| `{settings.DEFAULT_AUDIO_FORMAT}` |
+| `extract_metadata` | `true` (with title, duration and thumbnail) or `false` | `true` |
+"""
+
+_EXAMPLE_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+# The Swagger UI shows a list of these request bodies.
+_EXAMPLES = {
+    "mp3_best": {"summary": "MP3, best quality (default)", "value": {
+        "url": _EXAMPLE_URL, "audio_quality": 0, "audio_format": "mp3", "extract_metadata": True}},
+    "mp3_small": {"summary": "MP3, small file", "value": {
+        "url": _EXAMPLE_URL, "audio_quality": 9, "audio_format": "mp3", "extract_metadata": True}},
+    "m4a": {"summary": "M4A, medium quality", "value": {
+        "url": _EXAMPLE_URL, "audio_quality": 5, "audio_format": "m4a", "extract_metadata": True}},
+    "flac": {"summary": "FLAC, lossless", "value": {
+        "url": _EXAMPLE_URL, "audio_format": "flac", "extract_metadata": True}},
+    "no_metadata": {"summary": "MP3 without the video metadata", "value": {
+        "url": _EXAMPLE_URL, "audio_format": "mp3", "extract_metadata": False}},
 }
 
 
@@ -108,25 +137,14 @@ def validate_youtube_url(url: str) -> bool:
     "/youtube-to-mp3",
     response_model=YouTubeToMP3Response,
     summary="Convert YouTube video to MP3",
-    description="""
-    Download and convert a YouTube video to audio format with configurable quality and metadata extraction.
-
-    **Audio Quality Scale (0-10):**
-    - 0: Best quality (~320 kbps, larger files)
-    - 5: Balanced quality (~160 kbps, medium files)
-    - 10: Smallest files (~64 kbps, lower quality)
-
-    **Supported Formats:** mp3, m4a, wav, flac, aac, opus
-    
-    **Authentication:** Requires valid API key when authentication is enabled.
-    """,
+    description=_DESCRIPTION,
     responses=_CONVERSION_ERRORS,
     dependencies=[Depends(verify_api_key)]
 )
 @limit(settings.RATE_LIMIT_HEAVY_OPERATIONS)
 async def youtube_to_mp3(
     request: Request,
-    youtube_request: YouTubeToMP3Request
+    youtube_request: YouTubeToMP3Request = Body(openapi_examples=_EXAMPLES)
 ) -> YouTubeToMP3Response:
     """
     Convert YouTube video to MP3
@@ -215,7 +233,11 @@ async def youtube_to_mp3(
     dependencies=[Depends(verify_api_key)]
 )
 @limit(settings.RATE_LIMIT_LIGHT_OPERATIONS)
-async def get_youtube_info(request: Request, url: str):
+async def get_youtube_info(
+    request: Request,
+    url: str = Query(description="Link to one YouTube video: youtube.com, youtu.be or music.youtube.com",
+                     examples=[_EXAMPLE_URL])
+):
     """
     Get YouTube video information without downloading
     

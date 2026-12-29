@@ -11,6 +11,7 @@ from app.api.routes import downloads, stems, youtube
 from app.core.config import settings
 from app.core.rate_limit import limiter
 from app.models import responses
+from app.models.requests import YouTubeToMP3Request
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = main.app.openapi()
@@ -115,3 +116,34 @@ def test_the_documented_error_bodies(client, auth):
             break
     assert limited.status_code == 429
     responses.RateLimitError.model_validate(limited.json())
+
+
+def test_the_schema_shows_the_options_that_the_api_accepts():
+    schemas = SCHEMA["components"]["schemas"]
+    assert schemas["YouTubeToMP3Request"]["properties"]["audio_format"]["enum"] == settings.SUPPORTED_AUDIO_FORMATS
+    forms = [schema["properties"] for name, schema in schemas.items() if name.startswith("Body_")]
+    assert len(forms) == 2
+    for form in forms:
+        assert form["model"]["enum"] == settings.supported_demucs_models_list
+        assert form["output_format"]["enum"] == settings.SUPPORTED_STEM_FORMATS
+
+
+def test_each_parameter_has_a_description():
+    fields = {f"{key} {p['name']}": p for key, o in OPERATIONS.items() for p in o.get("parameters", ())}
+    for name, schema in SCHEMA["components"]["schemas"].items():
+        if name.startswith("Body_") or name == "YouTubeToMP3Request":
+            fields.update({f"{name} {field}": value for field, value in schema["properties"].items()})
+    assert len(fields) >= 18
+    assert [name for name, field in fields.items() if not field.get("description")] == []
+
+
+def test_the_example_requests_are_valid():
+    body = OPERATIONS["post", "/api/v1/youtube-to-mp3"]["requestBody"]["content"]["application/json"]
+    assert len(body["examples"]) == 5
+    for example in body["examples"].values():
+        YouTubeToMP3Request.model_validate(example["value"])
+
+
+def test_no_description_is_shown_as_code():
+    texts = {"app": SCHEMA["info"]["description"]} | {key: o["description"] for key, o in OPERATIONS.items()}
+    assert [key for key, text in texts.items() if "\n    " in text or text.startswith(" ")] == []

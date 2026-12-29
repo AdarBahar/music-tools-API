@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Music Tools API",
-    "description": "\n    A standalone REST API service for audio processing that provides:\n\n    🎵 **YouTube to MP3 Conversion**\n    - Convert YouTube videos to high-quality MP3 files\n    - Multiple audio format support (mp3, m4a, wav, flac, aac, opus)\n    - Configurable audio quality and metadata extraction\n\n    🎛️ **AI-Powered Audio Stem Separation**\n    - Separate audio into vocals, drums, bass, and other instruments\n    - Multiple Demucs model support for different use cases\n    - GPU acceleration support for faster processing\n\n    📊 **Features**\n    - Downloads and separations run in worker threads\n    - Automatic file cleanup\n    - Comprehensive error handling\n\n    Each response has the header `X-Request-ID`. A client can send its own ID in the same header:\n    1 to 64 letters, digits, `.`, `_` or `-`.\n    ",
+    "description": "A standalone REST API service for audio processing that provides:\n\n🎵 **YouTube to MP3 Conversion**\n- Convert YouTube videos to high-quality MP3 files\n- Multiple audio format support (mp3, m4a, wav, flac, aac, opus)\n- Configurable audio quality and metadata extraction\n\n🎛️ **AI-Powered Audio Stem Separation**\n- Separate audio into vocals, drums, bass, and other instruments\n- Multiple Demucs model support for different use cases\n- GPU acceleration support for faster processing\n\n📊 **Features**\n- Downloads and separations run in worker threads\n- Automatic file cleanup\n- Comprehensive error handling\n\nEach response has the header `X-Request-ID`. A client can send its own ID in the same header:\n1 to 64 letters, digits, `.`, `_` or `-`.\n",
     "contact": {
       "name": "Adar Bahar",
       "url": "https://github.com/AdarBahar/music-tools-api",
@@ -21,13 +21,58 @@
           "YouTube"
         ],
         "summary": "Convert YouTube video to MP3",
-        "description": "Download and convert a YouTube video to audio format with configurable quality and metadata extraction.\n\n    **Audio Quality Scale (0-10):**\n    - 0: Best quality (~320 kbps, larger files)\n    - 5: Balanced quality (~160 kbps, medium files)\n    - 10: Smallest files (~64 kbps, lower quality)\n\n    **Supported Formats:** mp3, m4a, wav, flac, aac, opus\n    \n    **Authentication:** Requires valid API key when authentication is enabled.",
+        "description": "Download the audio of a YouTube video and convert it. Requires authentication when enabled.\n\n| Field | Options | Default |\n|---|---|---|\n| `url` | A link to one video: `youtube.com`, `youtu.be` or `music.youtube.com` | required |\n| `audio_quality` | `0` (best quality, largest file) to `10` (lowest quality, smallest file). No effect for `wav`, `flac` and `opus` | `0` |\n| `audio_format` | `mp3`, `m4a`, `wav`, `flac`, `aac`, `opus` | `mp3` |\n| `extract_metadata` | `true` (with title, duration and thumbnail) or `false` | `true` |",
         "operationId": "youtube_to_mp3_api_v1_youtube_to_mp3_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/YouTubeToMP3Request"
+              },
+              "examples": {
+                "mp3_best": {
+                  "summary": "MP3, best quality (default)",
+                  "value": {
+                    "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                    "audio_quality": 0,
+                    "audio_format": "mp3",
+                    "extract_metadata": true
+                  }
+                },
+                "mp3_small": {
+                  "summary": "MP3, small file",
+                  "value": {
+                    "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                    "audio_quality": 9,
+                    "audio_format": "mp3",
+                    "extract_metadata": true
+                  }
+                },
+                "m4a": {
+                  "summary": "M4A, medium quality",
+                  "value": {
+                    "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                    "audio_quality": 5,
+                    "audio_format": "m4a",
+                    "extract_metadata": true
+                  }
+                },
+                "flac": {
+                  "summary": "FLAC, lossless",
+                  "value": {
+                    "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                    "audio_format": "flac",
+                    "extract_metadata": true
+                  }
+                },
+                "no_metadata": {
+                  "summary": "MP3 without the video metadata",
+                  "value": {
+                    "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                    "audio_format": "mp3",
+                    "extract_metadata": false
+                  }
+                }
               }
             }
           },
@@ -212,8 +257,13 @@
             "required": true,
             "schema": {
               "type": "string",
+              "description": "Link to one YouTube video: youtube.com, youtu.be or music.youtube.com",
+              "examples": [
+                "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+              ],
               "title": "Url"
-            }
+            },
+            "description": "Link to one YouTube video: youtube.com, youtu.be or music.youtube.com"
           }
         ],
         "responses": {
@@ -706,8 +756,10 @@
             "schema": {
               "type": "string",
               "format": "uuid",
+              "description": "The job_id from /jobs/separate-stems",
               "title": "Job Id"
-            }
+            },
+            "description": "The job_id from /jobs/separate-stems"
           }
         ],
         "responses": {
@@ -978,8 +1030,10 @@
             "required": true,
             "schema": {
               "type": "string",
+              "description": "The file_id from /youtube-to-mp3",
               "title": "File Id"
-            }
+            },
+            "description": "The file_id from /youtube-to-mp3"
           }
         ],
         "responses": {
@@ -1127,8 +1181,10 @@
             "required": true,
             "schema": {
               "type": "string",
+              "description": "The file_id from /youtube-to-mp3",
               "title": "File Id"
-            }
+            },
+            "description": "The file_id from /youtube-to-mp3"
           }
         ],
         "responses": {
@@ -1275,8 +1331,10 @@
             "required": true,
             "schema": {
               "type": "string",
+              "description": "The job_id in the result of the separation, not the ID of a job in the queue",
               "title": "Job Id"
-            }
+            },
+            "description": "The job_id in the result of the separation, not the ID of a job in the queue"
           },
           {
             "name": "filename",
@@ -1284,8 +1342,10 @@
             "required": true,
             "schema": {
               "type": "string",
+              "description": "The file name at the end of a link in stems, for example: song - vocals.mp3",
               "title": "Filename"
-            }
+            },
+            "description": "The file name at the end of a link in stems, for example: song - vocals.mp3"
           }
         ],
         "responses": {
@@ -1876,18 +1936,29 @@
             "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File",
-            "description": "Audio file to separate"
+            "description": "Audio file to separate: mp3, wav, flac, m4a, aac, ogg, opus, wma"
           },
           "model": {
             "type": "string",
+            "enum": [
+              "htdemucs",
+              "htdemucs_ft",
+              "mdx_extra",
+              "mdx_extra_q"
+            ],
             "title": "Model",
-            "description": "Demucs model to use",
+            "description": "Demucs model. htdemucs: the default. htdemucs_ft: fine-tuned, about four times slower. mdx_extra: trained with extra data. mdx_extra_q: a smaller version of mdx_extra.",
             "default": "htdemucs"
           },
           "output_format": {
             "type": "string",
+            "enum": [
+              "wav",
+              "mp3",
+              "flac"
+            ],
             "title": "Output Format",
-            "description": "Output format for stems",
+            "description": "Format of the stems. wav: uncompressed. flac: lossless. mp3: the smallest files.",
             "default": "mp3"
           },
           "stems": {
@@ -1900,7 +1971,8 @@
               }
             ],
             "title": "Stems",
-            "description": "Comma-separated list of stems to extract (vocals,drums,bass,other). If empty or null, extracts all stems."
+            "description": "One or more of vocals, drums, bass, other, with a comma between them. For example: vocals or vocals,drums. Empty: all stems.",
+            "example": ""
           }
         },
         "type": "object",
@@ -1916,18 +1988,29 @@
             "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File",
-            "description": "Audio file to separate"
+            "description": "Audio file to separate: mp3, wav, flac, m4a, aac, ogg, opus, wma"
           },
           "model": {
             "type": "string",
+            "enum": [
+              "htdemucs",
+              "htdemucs_ft",
+              "mdx_extra",
+              "mdx_extra_q"
+            ],
             "title": "Model",
-            "description": "Demucs model to use",
+            "description": "Demucs model. htdemucs: the default. htdemucs_ft: fine-tuned, about four times slower. mdx_extra: trained with extra data. mdx_extra_q: a smaller version of mdx_extra.",
             "default": "htdemucs"
           },
           "output_format": {
             "type": "string",
+            "enum": [
+              "wav",
+              "mp3",
+              "flac"
+            ],
             "title": "Output Format",
-            "description": "Output format for stems",
+            "description": "Format of the stems. wav: uncompressed. flac: lossless. mp3: the smallest files.",
             "default": "mp3"
           },
           "stems": {
@@ -1940,7 +2023,8 @@
               }
             ],
             "title": "Stems",
-            "description": "Comma-separated list of stems to extract (vocals,drums,bass,other). If empty or null, extracts all stems."
+            "description": "One or more of vocals, drums, bass, other, with a comma between them. For example: vocals or vocals,drums. Empty: all stems.",
+            "example": ""
           }
         },
         "type": "object",
@@ -2863,7 +2947,7 @@
             "minLength": 1,
             "format": "uri",
             "title": "Url",
-            "description": "YouTube video URL (supports youtube.com, youtu.be, music.youtube.com)",
+            "description": "Link to one YouTube video: youtube.com, youtu.be or music.youtube.com. Not a playlist or a channel.",
             "example": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
           },
           "audio_quality": {
@@ -2871,21 +2955,29 @@
             "maximum": 10.0,
             "minimum": 0.0,
             "title": "Audio Quality",
-            "description": "Audio quality scale: 0=best quality (~320kbps), 5=balanced (~160kbps), 10=smallest files (~64kbps)",
+            "description": "A number from 0 (best quality, largest file) to 10 (lowest quality, smallest file). It has an effect for mp3, m4a and aac. It has no effect for wav, flac and opus.",
             "default": 0,
             "example": 0
           },
           "audio_format": {
             "type": "string",
+            "enum": [
+              "mp3",
+              "m4a",
+              "wav",
+              "flac",
+              "aac",
+              "opus"
+            ],
             "title": "Audio Format",
-            "description": "Output audio format: mp3, m4a, wav, flac, aac, opus",
+            "description": "Format of the audio file. wav and flac are lossless and give large files.",
             "default": "mp3",
             "example": "mp3"
           },
           "extract_metadata": {
             "type": "boolean",
             "title": "Extract Metadata",
-            "description": "Extract video metadata (title, duration, thumbnail, etc.)",
+            "description": "true: the response has the title, duration, thumbnail and other data of the video. false: metadata is null.",
             "default": true,
             "example": true
           }

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Optional, Union
 from urllib.parse import quote
 import anyio
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends, Request
+from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends, Path as PathParam, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
@@ -35,11 +35,27 @@ logger = logging.getLogger("uvicorn.error")
 # The guard checks the key, the rate limit and the size before the body is read.
 router = APIRouter(route_class=guarded_route(upload_body_limit))
 
-# The form fields of the two separation routes
-_FILE = File(..., description="Audio file to separate")
-_MODEL = Form(default=settings.DEFAULT_DEMUCS_MODEL, description="Demucs model to use")
-_OUTPUT_FORMAT = Form(default=settings.DEFAULT_STEM_FORMAT, description="Output format for stems")
-_STEMS = Form(default=None, description="Comma-separated list of stems to extract (vocals,drums,bass,other). If empty or null, extracts all stems.")
+# The form fields of the two separation routes. "enum" is only for the schema, where it
+# makes a list in the Swagger UI. _store_upload makes the check.
+_FILE = File(..., description="Audio file to separate: " + ", ".join(
+    extension.lstrip(".") for extension in settings.ALLOWED_AUDIO_EXTENSIONS))
+_MODEL = Form(
+    default=settings.DEFAULT_DEMUCS_MODEL,
+    description="Demucs model. htdemucs: the default. htdemucs_ft: fine-tuned, about four times slower. "
+                "mdx_extra: trained with extra data. mdx_extra_q: a smaller version of mdx_extra.",
+    json_schema_extra={"enum": settings.supported_demucs_models_list}
+)
+_OUTPUT_FORMAT = Form(
+    default=settings.DEFAULT_STEM_FORMAT,
+    description="Format of the stems. wav: uncompressed. flac: lossless. mp3: the smallest files.",
+    json_schema_extra={"enum": settings.SUPPORTED_STEM_FORMATS}
+)
+_STEMS = Form(
+    default=None,
+    description=f"One or more of {', '.join(DEMUCS_STEMS)}, with a comma between them. "
+                "For example: vocals or vocals,drums. Empty: all stems.",
+    json_schema_extra={"example": ""}  # else the Swagger UI sends the word "string"
+)
 
 # A separation that fails has the body of a success. The other errors have "detail", but the
 # rate limit and the time limit have "error". A generated client can use the first model
@@ -275,7 +291,7 @@ async def queue_stem_separation(
     dependencies=[Depends(verify_api_key)]
 )
 @limit(settings.RATE_LIMIT_INFO_OPERATIONS)
-async def get_job(request: Request, job_id: uuid.UUID) -> JobResponse:
+async def get_job(request: Request, job_id: uuid.UUID = PathParam(description="The job_id from /jobs/separate-stems")) -> JobResponse:
     """Get the state and the progress of a job from /jobs/separate-stems."""
     try:
         job = await run_in_threadpool(read_job, str(job_id))

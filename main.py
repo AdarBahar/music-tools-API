@@ -123,27 +123,27 @@ openapi_url = "/openapi.json" if settings.DEBUG else None
 
 app = FastAPI(
     title="Music Tools API",
-    description="""
-    A standalone REST API service for audio processing that provides:
+    description="""\
+A standalone REST API service for audio processing that provides:
 
-    🎵 **YouTube to MP3 Conversion**
-    - Convert YouTube videos to high-quality MP3 files
-    - Multiple audio format support (mp3, m4a, wav, flac, aac, opus)
-    - Configurable audio quality and metadata extraction
+🎵 **YouTube to MP3 Conversion**
+- Convert YouTube videos to high-quality MP3 files
+- Multiple audio format support (mp3, m4a, wav, flac, aac, opus)
+- Configurable audio quality and metadata extraction
 
-    🎛️ **AI-Powered Audio Stem Separation**
-    - Separate audio into vocals, drums, bass, and other instruments
-    - Multiple Demucs model support for different use cases
-    - GPU acceleration support for faster processing
+🎛️ **AI-Powered Audio Stem Separation**
+- Separate audio into vocals, drums, bass, and other instruments
+- Multiple Demucs model support for different use cases
+- GPU acceleration support for faster processing
 
-    📊 **Features**
-    - Downloads and separations run in worker threads
-    - Automatic file cleanup
-    - Comprehensive error handling
+📊 **Features**
+- Downloads and separations run in worker threads
+- Automatic file cleanup
+- Comprehensive error handling
 
-    Each response has the header `X-Request-ID`. A client can send its own ID in the same header:
-    1 to 64 letters, digits, `.`, `_` or `-`.
-    """,
+Each response has the header `X-Request-ID`. A client can send its own ID in the same header:
+1 to 64 letters, digits, `.`, `_` or `-`.
+""",
     version=__version__,
     contact={
         "name": "Adar Bahar",

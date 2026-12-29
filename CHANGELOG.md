@@ -97,6 +97,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/health` shows status only to callers without a valid key. The Redis password is always hidden.
 
 ### Added
+- The Swagger UI and `openapi.json` show the options of each parameter: a list for `model`, `output_format` and `audio_format`, and examples for `/youtube-to-mp3`. The checks of the API do not change.
 - The repository has `openapi.json`. The OpenAPI schema now lists the error codes, the API key, the audio and text responses, the fields of each JSON response and the `X-Request-ID` header. The Swagger UI has an "Authorize" button. The responses of the API do not change.
 - `POST /api/v1/jobs/separate-stems` puts a separation into a queue and returns HTTP 202 after the upload. `GET /api/v1/jobs/{job_id}` returns the state, the progress and the result. `/api/v1/separate-stems` does not change.
 - The API returns the stored result when a request is equal to an earlier one (the same video, or the same file, with the same options). The response has the new field `cached`. Set `ENABLE_RESULT_CACHE=false` to do each job again.
