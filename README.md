@@ -11,7 +11,7 @@ I build, deploy, and operate this service myself. The service uses [yt-dlp](http
 - **YouTube audio downloads.** Convert a video to mp3, m4a, wav, flac, aac, or opus. Set the quality from 0 (best) to 10 (smallest). A link with a `list=` parameter downloads only the video in the link, not the playlist.
 - **Stem separation.** Split an uploaded file into vocals, drums, bass, and other. Request all stems or only some of them. Choose one of four Demucs models.
 - **Audio formats.** Upload mp3, wav, flac, m4a, aac, ogg, opus, or wma. Save stems as wav, mp3, or flac.
-- **Background threads.** Downloads and separations run in worker threads, so the server stays responsive while a job runs. A request waits until its job ends. The API does not report progress.
+- **Background threads.** Downloads and separations run in worker threads, so the server stays responsive while a job runs. A request to `/separate-stems` waits until its job ends. For a long separation, use `/jobs/separate-stems`: it returns a job ID immediately, and you can read the progress.
 - **REST API.** Most endpoints return JSON and use the `/api/v1` prefix.
 - **Optional API keys and rate limits.** Enable `X-API-Key` checks with one setting. Each route has a rate limit per client IP address.
 
@@ -107,6 +107,16 @@ Omit the `stems` field to get all four stems. The response contains a `job_id` a
 ```
 
 A stem that you did not request is `null`. The request stays open until the separation ends. Use a long client timeout. The server stops a separation after `STEM_SEPARATION_TIMEOUT` seconds (1800 by default).
+
+### Separate a file in the background
+
+```bash
+curl -X POST "http://localhost:8001/api/v1/jobs/separate-stems" -F "file=@song.mp3"
+# {"job_id": "<job id>", "status": "queued", ..., "status_url": "/api/v1/jobs/<job id>"}
+curl "http://localhost:8001/api/v1/jobs/<job id>"
+```
+
+When the `status` is `completed`, the `result` has the same content as the response above.
 
 For all endpoints, parameters, and error codes, see [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
 

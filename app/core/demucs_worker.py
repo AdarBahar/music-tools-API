@@ -72,7 +72,10 @@ class _Worker:
                 raise DemucsError(f"The process stopped with the code {self.process.returncode}: "
                                   + "".join(self._errors))
             if on_progress:
-                on_progress(event["value"])
+                try:
+                    on_progress(event["value"])
+                except Exception as e:  # the separation is more important
+                    logger.warning(f"Failed to report the progress: {e}")
 
     def stop(self) -> None:
         self.process.kill()

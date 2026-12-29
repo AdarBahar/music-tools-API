@@ -20,8 +20,8 @@ docker compose up                                   # API :8001, Redis :6380, Ng
 
 - `main.py`: the app, `/health` and `/metrics`.
 - `app/api/routes/`: `youtube.py`, `stems.py`, `downloads.py`.
-- `app/services/`: `youtube_service.py` (yt-dlp) and `stem_service.py` (Demucs in a subprocess).
-- `app/core/`: `config.py`, `auth.py`, `rate_limit.py`, `upload_validation.py`, `memory_management.py`, `middleware.py`, `filenames.py`, `metrics.py`, `cleanup.py`.
+- `app/services/`: `youtube_service.py` (yt-dlp) and `stem_service.py` (Demucs in a subprocess that stays alive between jobs).
+- `app/core/`: `config.py`, `auth.py`, `rate_limit.py`, `upload_validation.py`, `memory_management.py`, `middleware.py`, `filenames.py`, `metrics.py`, `cleanup.py`, `result_cache.py`, `jobs.py` (queue), `demucs_worker.py` (starts `demucs_process.py`), `request_id.py`.
 - `app/models/`: the Pydantic request and response models.
 - `tests/`: the pytest suite. `tests/conftest.py` sets the environment before the app imports.
 - `docs/`: old reports. `.codeagent/current/known_issues.md` lists the open problems.

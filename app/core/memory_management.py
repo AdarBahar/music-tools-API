@@ -214,7 +214,8 @@ class ConcurrentOperationLimiter:
         self.memory_monitor = MemoryMonitor()
     
     @asynccontextmanager
-    async def acquire_operation_slot(self, operation_name: str, estimated_memory_mb: int):
+    async def acquire_operation_slot(self, operation_name: str, estimated_memory_mb: int,
+                                     wait_without_limit: bool = False):
         """
         Acquire a slot for heavy operation with memory checking
 
@@ -224,6 +225,7 @@ class ConcurrentOperationLimiter:
         Args:
             operation_name: Name of the operation for logging
             estimated_memory_mb: Estimated memory usage
+            wait_without_limit: For a job from the queue, where no client waits
         """
         def slot_is_free():
             return self.active_operations < settings.MAX_CONCURRENT_OPERATIONS
@@ -233,7 +235,7 @@ class ConcurrentOperationLimiter:
             if not slot_is_free():
                 logger.info(f"Operation {operation_name} waits for a free slot")
                 # Not asyncio.wait_for: before Python 3.12 it can keep the lock after a cancellation.
-                with anyio.move_on_after(settings.OPERATION_WAIT_SECONDS):
+                with anyio.move_on_after(None if wait_without_limit else settings.OPERATION_WAIT_SECONDS):
                     await self.slot_released.wait_for(slot_is_free)
             if not slot_is_free():
                 raise OperationLimitError(f"Maximum concurrent operations reached: {self.active_operations}/{settings.MAX_CONCURRENT_OPERATIONS}")

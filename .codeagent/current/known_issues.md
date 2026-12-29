@@ -5,12 +5,11 @@ This file lists the open problems. The review of 2026-11-16 closed the security,
 ## Open
 
 ### Performance
-- **Model reload for each request**: each stem job starts a new Demucs process, so torch and the model weights load again. A resident worker would remove this cost.
 - **Two-step MP3 output**: Demucs writes WAV, then ffmpeg converts each stem. The Demucs `--mp3` option can do this in one step. A real Demucs run must verify the output layout first.
 - **GPU detection**: there is no automatic GPU detection for Demucs.
 
 ### Operations
-- **No job queue**: separation and download requests stay open until the work ends. A job queue (HTTP 202 and a status route) is the better design. Redis is used only for rate limit storage. Celery was removed.
+- **Queue in memory**: a job that waits or runs is lost when the API process stops. Its status is then `failed`. YouTube downloads do not use the queue.
 - **Memory estimate**: the estimate is file size x 4. It is below the real Demucs need, and the check uses the API process memory, not the Demucs process.
 - **Real Demucs test**: the automated tests use a fake Demucs. Run one real separation on the server after each deployment change.
 

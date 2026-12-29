@@ -33,6 +33,7 @@ from app.core.config import settings
 from app.core.rate_limit import limiter, limit
 from app.core.cleanup import start_cleanup_scheduler
 from app.core.auth import verify_api_key, has_detail_access, startup_warnings
+from app.core.jobs import job_queue
 from app.core.memory_management import process_manager
 from app.core.metrics import init_metrics
 from app.core.middleware import ObservabilityMiddleware, TimeoutMiddleware
@@ -101,12 +102,15 @@ async def lifespan(app: FastAPI):
     for warning in startup_warnings():
         security_logger.warning(warning)
 
+    job_queue.start()
+
     logger.info(f"API Service started on {settings.API_HOST}:{settings.API_PORT}")
     yield
     
     # Shutdown
     logger.info("Shutting down Music Tools API Service...")
     process_manager.stop_all()
+    await job_queue.stop()
 
 
 # Create FastAPI app
@@ -214,6 +218,8 @@ async def root(request: Request):
             "youtube_to_mp3": "/api/v1/youtube-to-mp3",
             "youtube_info": "/api/v1/youtube-info",
             "separate_stems": "/api/v1/separate-stems",
+            "separate_stems_job": "/api/v1/jobs/separate-stems",
+            "job_status": "/api/v1/jobs/{job_id}",
             "download": "/api/v1/download/{file_id}",
             "health": "/health",
             "metrics": "/metrics",

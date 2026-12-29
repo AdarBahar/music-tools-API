@@ -329,6 +329,39 @@ The upload name keeps letters and digits (in any language), spaces, `-`, `_`, `(
 | `Mr. Song.mp3` | `Mr_ Song - vocals.mp3` |
 | `Artist - Song (Official Video).mp3` | `Artist - Song (Official Video) - vocals.mp3` |
 
+### POST /api/v1/jobs/separate-stems
+
+Put a separation into the queue. The form fields are the same as for `/api/v1/separate-stems`. The response arrives after the upload, with HTTP 202:
+
+```json
+{
+  "job_id": "<job id>",
+  "status": "queued",
+  "progress": 0.0,
+  "created_at": "2026-12-29T10:00:00Z",
+  "status_url": "/api/v1/jobs/<job id>",
+  "result": null,
+  "error": null,
+  "status_code": null
+}
+```
+
+The jobs run in their order. The queue holds `MAX_QUEUED_JOBS` waiting jobs (10 by default). A full queue returns 503 with `Retry-After`. A job in the queue waits until a slot is free. `OPERATION_WAIT_SECONDS` does not apply to it.
+
+### GET /api/v1/jobs/{job_id}
+
+Read the state of a job. One request each 10 seconds is sufficient.
+
+| Field | Description |
+|-------|-------------|
+| `status` | `queued`, `running`, `completed` or `failed` |
+| `progress` | From 0 to 1. It changes when Demucs starts the next part of the audio |
+| `result` | `null`, or for `completed`: the response of `/api/v1/separate-stems`. Use its download links. Its `job_id` is the ID of the files, not of the queue |
+| `error` | `null`, or for `failed`: the reason |
+| `status_code` | `null`, or for `failed`: the HTTP status that `/api/v1/separate-stems` returns for this error |
+
+A job that waits or runs is lost when the server stops. Its status is then `failed` with the `status_code` 503. An unknown job, or a job that the cleanup removed, returns 404.
+
 ### GET /api/v1/models
 
 List the Demucs models and the default model.
@@ -496,6 +529,7 @@ The file `.env.example` lists all settings with comments. These settings are the
 | `YOUTUBE_SOCKET_TIMEOUT` | `30` | Longest wait for one network operation, in seconds |
 | `MAX_CONCURRENT_OPERATIONS` | `1` | Stem separations at the same time in each API process |
 | `OPERATION_WAIT_SECONDS` | `30` | How long a stem request waits for a free slot before a 503 |
+| `MAX_QUEUED_JOBS` | `10` | Jobs that can wait in the queue of each API process |
 | `CLEANUP_INTERVAL_HOURS` | `24` | How often the cleanup job runs |
 | `FILE_RETENTION_HOURS` | `48` | How long output files stay on the server |
 | `MAX_OUTPUT_SIZE_MB` | `0` | Largest size of the output directory. The API removes the results with the oldest last use first, but none from the last 15 minutes. `0` means no limit |

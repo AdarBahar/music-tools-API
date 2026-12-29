@@ -12,9 +12,12 @@ from pathlib import Path
 from contextlib import asynccontextmanager
 
 from .config import settings
+from .jobs import DIRECTORY as JOBS_DIRECTORY
 from .result_cache import DIRECTORY as CACHE_DIRECTORY
 
 logger = logging.getLogger(__name__)
+
+_INTERNAL_DIRECTORIES = (CACHE_DIRECTORY, JOBS_DIRECTORY)
 
 
 def cleanup_old_files(directory: Path, max_age_hours: int = None) -> int:
@@ -225,7 +228,7 @@ def get_directory_stats(directory: Path) -> dict:
     
     try:
         for file_path in directory.rglob("*"):
-            if file_path.is_file() and file_path.parent.name != CACHE_DIRECTORY:
+            if file_path.is_file() and file_path.parent.name not in _INTERNAL_DIRECTORIES:
                 file_stats = file_path.stat()
                 file_count += 1
                 total_size += file_stats.st_size
