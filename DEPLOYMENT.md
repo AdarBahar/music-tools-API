@@ -92,7 +92,8 @@ deploy:
 ### Horizontal Scaling
 - Run multiple API instances behind a load balancer
 - Share Redis instance between instances
-- Use shared storage for uploads/outputs
+- Give each server or container its own uploads and outputs directories
+- Send the status and download requests of a client to the instance that did the job (sticky sessions)
 
 ### Background Processing
 - `POST /api/v1/jobs/separate-stems` puts a separation into a queue in the memory of the API process. A stop of the process loses the jobs. The other downloads and separations run while the client waits.

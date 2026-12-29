@@ -3,6 +3,7 @@ import os
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 
 import pytest
 
@@ -83,18 +84,38 @@ def test_a_link_is_removed_and_its_target_stays(store, tmp_path_factory):
     assert outside.exists() and not link.is_symlink()
 
 
+@contextmanager
+def lock_of_another_process():
+    directory = os.open(settings.OUTPUT_DIR, os.O_RDONLY)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(directory)  # also releases the lock
+
+
 def test_only_one_process_removes_results(store):
     """Two processes that remove the same results at one time would both remove too much."""
     paths = [store(100 + i) for i in range(5)]
-    other_process = os.open(settings.OUTPUT_DIR, os.O_RDONLY)
-    fcntl.flock(other_process, fcntl.LOCK_EX)
-    thread = threading.Thread(target=enforce_storage_limit)
-    thread.start()
-    thread.join(0.3)
-    assert thread.is_alive() and all(p.exists() for p in paths)
-    os.close(other_process)  # also releases the lock
+    thread = threading.Thread(target=enforce_storage_limit, daemon=True)
+    with lock_of_another_process():
+        thread.start()
+        thread.join(0.3)
+        assert thread.is_alive() and all(p.exists() for p in paths)
     thread.join(5)
     assert sum(p.exists() for p in paths) == 3
+
+
+def test_the_removal_of_expired_files_uses_the_same_lock(store):
+    """A size check in a different process would count the files that this one removes."""
+    expired = store(60 * (settings.FILE_RETENTION_HOURS + 1))
+    thread = threading.Thread(target=cleanup.cleanup_all_directories, daemon=True)
+    with lock_of_another_process():
+        thread.start()
+        thread.join(0.3)
+        assert thread.is_alive() and expired.exists()
+    thread.join(5)
+    assert not expired.exists()
 
 
 def test_an_error_does_not_fail_the_job(monkeypatch):
